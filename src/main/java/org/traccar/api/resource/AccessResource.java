@@ -12,6 +12,7 @@ import jakarta.ws.rs.core.Response;
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.AccessControlService;
 import org.traccar.api.security.AccessPermissions;
+import org.traccar.api.security.ProvisioningAccessService;
 import org.traccar.model.AccessProfile;
 import org.traccar.model.AccessProfilePermission;
 import org.traccar.model.Device;
@@ -32,6 +33,9 @@ import java.util.Set;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AccessResource extends BaseResource {
+
+    @jakarta.inject.Inject
+    private ProvisioningAccessService provisioningAccessService;
 
     public record ProfileDetails(AccessProfile profile, Set<String> permissions) {
     }
@@ -76,8 +80,12 @@ public class AccessResource extends BaseResource {
     @Path("profiles/{id}")
     @GET
     public ProfileDetails getProfile(@PathParam("id") long profileId) throws StorageException {
-        permissionsService.checkAdmin(getUserId());
-        accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
+        if (provisioningAccessService.isProvisioner(getUserId())) {
+            provisioningAccessService.checkClientProfile(getUserId(), profileId);
+        } else {
+            permissionsService.checkAdmin(getUserId());
+            accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
+        }
         AccessProfile profile = storage.getObject(AccessProfile.class, new Request(
                 new Columns.All(), new Condition.Equals("id", profileId)));
         if (profile == null) {
@@ -127,8 +135,12 @@ public class AccessResource extends BaseResource {
     @Path("users/{id}")
     @GET
     public UserAccess getUserAccess(@PathParam("id") long userId) throws StorageException {
-        permissionsService.checkAdmin(getUserId());
-        accessControlService.checkPermission(getUserId(), AccessPermissions.USER_VIEW);
+        if (provisioningAccessService.isProvisioner(getUserId())) {
+            provisioningAccessService.checkTargetUser(getUserId(), userId);
+        } else {
+            permissionsService.checkAdmin(getUserId());
+            accessControlService.checkPermission(getUserId(), AccessPermissions.USER_VIEW);
+        }
         UserAccessProfile assignment = storage.getObject(UserAccessProfile.class, new Request(
                 new Columns.All(), new Condition.Equals("userId", userId)));
         List<UserPermissionOverride> overrides = storage.getObjects(UserPermissionOverride.class, new Request(
@@ -158,9 +170,14 @@ public class AccessResource extends BaseResource {
     @PUT
     public UserAccess updateUserAccess(
             @PathParam("id") long userId, UserAccess access) throws StorageException {
-        permissionsService.checkAdmin(getUserId());
-        accessControlService.checkPermission(getUserId(), AccessPermissions.USER_ASSIGN_PROFILE);
-        accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_ASSIGN);
+        if (provisioningAccessService.isProvisioner(getUserId())) {
+            provisioningAccessService.checkClientProfileAssignment(
+                    getUserId(), userId, access.profileId(), access.overrides());
+        } else {
+            permissionsService.checkAdmin(getUserId());
+            accessControlService.checkPermission(getUserId(), AccessPermissions.USER_ASSIGN_PROFILE);
+            accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_ASSIGN);
+        }
         User user = storage.getObject(User.class, new Request(
                 new Columns.Include("id"), new Condition.Equals("id", userId)));
         if (user == null) {

@@ -50,4 +50,73 @@
     <insert tableName="tc_access_profiles"><column name="name" value="Somente Visualização" /><column name="description" value="Acesso somente para consulta" /></insert>
     <insert tableName="tc_access_profiles"><column name="name" value="Personalizado" /><column name="description" value="Permissões definidas individualmente" /></insert>
   </changeSet>
+
+  <changeSet author="kersting" id="kersting-rbac-client-profile-v1">
+    <sql>
+      INSERT INTO tc_access_profile_permissions (profileid, permissionkey)
+      SELECT id, permissionkey FROM tc_access_profiles
+      CROSS JOIN (
+        SELECT 'map.view' AS permissionkey UNION ALL
+        SELECT 'map.devices' UNION ALL
+        SELECT 'map.follow' UNION ALL
+        SELECT 'map.history' UNION ALL
+        SELECT 'device.view' UNION ALL
+        SELECT 'device.appearance.view' UNION ALL
+        SELECT 'device.appearance.card-image' UNION ALL
+        SELECT 'device.appearance.map-marker' UNION ALL
+        SELECT 'device.appearance.marker3d' UNION ALL
+        SELECT 'device.appearance.marker-model' UNION ALL
+        SELECT 'device.appearance.marker-color' UNION ALL
+        SELECT 'report.view' UNION ALL
+        SELECT 'report.generate' UNION ALL
+        SELECT 'report.export' UNION ALL
+        SELECT 'geofence.view' UNION ALL
+        SELECT 'geofence.create' UNION ALL
+        SELECT 'geofence.edit' UNION ALL
+        SELECT 'geofence.delete' UNION ALL
+        SELECT 'driver.view' UNION ALL
+        SELECT 'driver.create' UNION ALL
+        SELECT 'driver.edit' UNION ALL
+        SELECT 'driver.delete' UNION ALL
+        SELECT 'calendar.view' UNION ALL
+        SELECT 'calendar.create' UNION ALL
+        SELECT 'calendar.edit' UNION ALL
+        SELECT 'calendar.delete' UNION ALL
+        SELECT 'maintenance.view' UNION ALL
+        SELECT 'maintenance.create' UNION ALL
+        SELECT 'maintenance.edit' UNION ALL
+        SELECT 'maintenance.delete' UNION ALL
+        SELECT 'notification.view' UNION ALL
+        SELECT 'notification.create' UNION ALL
+        SELECT 'notification.edit' UNION ALL
+        SELECT 'notification.delete' UNION ALL
+        SELECT 'preference.view' UNION ALL
+        SELECT 'preference.edit' UNION ALL
+        SELECT 'announcement.view'
+      ) client_permissions
+      WHERE name = 'Cliente'
+    </sql>
+  </changeSet>
+
+  <changeSet author="kersting" id="kersting-rbac-provisioner-profile-v1">
+    <insert tableName="tc_access_profiles">
+      <column name="name" value="Provisionador Kersting" />
+      <column name="description" value="Provisionamento técnico restrito a objetos correlacionados" />
+    </insert>
+    <sql>
+      INSERT INTO tc_access_profile_permissions (profileid, permissionkey)
+      SELECT id, permissionkey FROM tc_access_profiles
+      CROSS JOIN (
+        SELECT 'provisioning.manage' AS permissionkey UNION ALL
+        SELECT 'user.view' UNION ALL
+        SELECT 'user.create' UNION ALL
+        SELECT 'user.edit' UNION ALL
+        SELECT 'user.link-scope' UNION ALL
+        SELECT 'device.view' UNION ALL
+        SELECT 'device.create' UNION ALL
+        SELECT 'device.edit'
+      ) provisioner_permissions
+      WHERE name = 'Provisionador Kersting'
+    </sql>
+  </changeSet>
 </databaseChangeLog>

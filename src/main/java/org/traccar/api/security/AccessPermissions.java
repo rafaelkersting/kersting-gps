@@ -81,6 +81,8 @@ public final class AccessPermissions {
     public static final String ACCESS_PROFILE_DISABLE = "access-profile.disable";
     public static final String ACCESS_PROFILE_ASSIGN = "access-profile.assign";
 
+    public static final String PROVISIONING_MANAGE = "provisioning.manage";
+
     public static final String ATTRIBUTE_VIEW = "attribute.view";
     public static final String ATTRIBUTE_CREATE = "attribute.create";
     public static final String ATTRIBUTE_EDIT = "attribute.edit";
@@ -123,6 +125,7 @@ public final class AccessPermissions {
             new Module("access-profiles", Set.of(
                     ACCESS_PROFILE_VIEW, ACCESS_PROFILE_CREATE, ACCESS_PROFILE_EDIT,
                     ACCESS_PROFILE_DISABLE, ACCESS_PROFILE_ASSIGN)),
+            new Module("provisioning", Set.of(PROVISIONING_MANAGE)),
             new Module("attributes", Set.of(
                     ATTRIBUTE_VIEW, ATTRIBUTE_CREATE, ATTRIBUTE_EDIT, ATTRIBUTE_DELETE)),
             new Module("announcement", Set.of(ANNOUNCEMENT_VIEW, ANNOUNCEMENT_MANAGE)),

@@ -22,6 +22,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Context;
 import org.traccar.api.BaseObjectResource;
 import org.traccar.api.security.AccessPermissions;
+import org.traccar.api.security.ProvisioningAccessService;
 import org.traccar.command.SystemCommandService;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
@@ -47,6 +48,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -67,6 +69,9 @@ public class UserResource extends BaseObjectResource<User> {
 
     @Inject
     private SystemCommandService systemCommandService;
+
+    @Inject
+    private ProvisioningAccessService provisioningAccessService;
 
     @Context
     private HttpServletRequest request;
@@ -124,6 +129,7 @@ public class UserResource extends BaseObjectResource<User> {
         User currentUser = getUserId() > 0 ? permissionsService.getUser(getUserId()) : null;
         if (currentUser != null) {
             accessControlService.checkPermission(getUserId(), AccessPermissions.USER_CREATE);
+            provisioningAccessService.checkUserMutation(getUserId(), entity);
         }
         if (currentUser == null || !currentUser.getAdministrator()) {
             permissionsService.checkUserUpdate(getUserId(), new User(), entity);
@@ -168,6 +174,14 @@ public class UserResource extends BaseObjectResource<User> {
             actionLogger.link(request, getUserId(), User.class, entity.getId(), Command.class, commandId);
         }
         return Response.ok(entity).build();
+    }
+
+    @Override
+    @Path("{id}")
+    @PUT
+    public Response update(User entity) throws Exception {
+        provisioningAccessService.checkUserMutation(getUserId(), entity);
+        return super.update(entity);
     }
 
     @Path("{id}")

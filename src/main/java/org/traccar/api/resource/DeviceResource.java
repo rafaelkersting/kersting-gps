@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.Context;
 import org.traccar.api.BaseObjectResource;
 import org.traccar.api.security.AccessPermissions;
+import org.traccar.api.security.ProvisioningAccessService;
 import org.traccar.database.MediaManager;
 import org.traccar.helper.LogAction;
 import org.traccar.model.Device;
@@ -78,6 +79,9 @@ public class DeviceResource extends BaseObjectResource<Device> {
 
     @Inject
     private LogAction actionLogger;
+
+    @Inject
+    private ProvisioningAccessService provisioningAccessService;
 
     @Context
     private HttpServletRequest request;
@@ -174,9 +178,17 @@ public class DeviceResource extends BaseObjectResource<Device> {
     }
 
     @Override
+    @POST
+    public Response add(Device entity) throws Exception {
+        provisioningAccessService.checkDeviceMutation(getUserId(), entity);
+        return super.add(entity);
+    }
+
+    @Override
     @Path("{id}")
     @PUT
     public Response update(Device entity) throws Exception {
+        provisioningAccessService.checkDeviceMutation(getUserId(), entity);
         Device current = storage.getObject(Device.class, new Request(
                 new Columns.Include("groupId"), new Condition.Equals("id", entity.getId())));
         if (current != null && current.getGroupId() != entity.getGroupId()) {

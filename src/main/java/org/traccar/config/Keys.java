@@ -981,6 +981,15 @@ public final class Keys {
             List.of(KeyType.CONFIG));
 
     /**
+     * Access profile that the restricted Kersting provisioner is allowed to assign.
+     * A zero value disables restricted profile assignment.
+     */
+    public static final ConfigKey<Long> WEB_PROVISIONING_CLIENT_PROFILE_ID = new LongConfigKey(
+            "web.provisioningClientProfileId",
+            List.of(KeyType.CONFIG),
+            0L);
+
+    /**
      * Cross-origin resource sharing origin header value.
      */
     public static final ConfigKey<String> WEB_ORIGIN = new StringConfigKey(

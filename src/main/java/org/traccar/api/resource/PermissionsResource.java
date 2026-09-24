@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.UriInfo;
 import org.traccar.api.BaseResource;
 import org.traccar.api.security.AccessPermissions;
+import org.traccar.api.security.ProvisioningAccessService;
 import org.traccar.command.SystemCommandService;
 import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
@@ -65,10 +66,14 @@ public class PermissionsResource  extends BaseResource {
     @Inject
     private SystemCommandService systemCommandService;
 
+    @Inject
+    private ProvisioningAccessService provisioningAccessService;
+
     @Context
     private HttpServletRequest request;
 
     private void checkPermission(Permission permission) throws StorageException {
+        provisioningAccessService.checkPermission(getUserId(), permission);
         if (permission.getOwnerClass().equals(User.class)
                 && (permission.getPropertyClass().equals(Device.class)
                 || permission.getPropertyClass().equals(Group.class))) {
