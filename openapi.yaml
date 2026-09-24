@@ -47,6 +47,8 @@ tags:
     description: Share devices and groups
   - name: Users
     description: User management
+  - name: Access
+    description: Kersting role based access control and restricted provisioning operations
   - name: Permissions
     description: User permissions and other object linking
   - name: Positions
@@ -82,6 +84,240 @@ tags:
   - name: Stream
     description: Live video streaming
 paths:
+  /access/session:
+    get:
+      operationId: getAccessSession
+      summary: Fetch effective access for the authenticated user
+      tags:
+        - Access
+      responses:
+        '200':
+          description: Effective access resolved from the assigned profile and overrides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectiveAccess'
+        '401':
+          description: Unauthorized
+          content: {}
+  /access/catalog:
+    get:
+      operationId: getAccessCatalog
+      summary: Fetch the access permission catalog
+      description: Requires administrator access and `accessProfile.view`.
+      tags:
+        - Access
+      responses:
+        '200':
+          description: Permission keys supported by this server
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items:
+                  type: string
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden
+          content: {}
+  /access/profiles:
+    get:
+      operationId: getAccessProfiles
+      summary: Fetch access profiles
+      description: Requires administrator access and `accessProfile.view`.
+      tags:
+        - Access
+      responses:
+        '200':
+          description: Access profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessProfile'
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden
+          content: {}
+    post:
+      operationId: postAccessProfile
+      summary: Create an access profile
+      description: Administrator only. A restricted provisioner cannot create profiles.
+      tags:
+        - Access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessProfileDetails'
+      responses:
+        '200':
+          description: Created profile and its permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessProfileDetails'
+        '400':
+          description: Invalid profile or permission key
+          content: {}
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden
+          content: {}
+        '409':
+          description: Conflicting profile
+          content: {}
+  /access/profiles/{id}:
+    get:
+      operationId: getAccessProfile
+      summary: Fetch an access profile and its permissions
+      description: Administrators can read profiles allowed by RBAC. A caller with `provisioning.manage` can read only the configured Client profile.
+      tags:
+        - Access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Profile and permission keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessProfileDetails'
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden
+          content: {}
+        '404':
+          description: Profile not found
+          content: {}
+    put:
+      operationId: putAccessProfile
+      summary: Update an access profile
+      description: Administrator only. A restricted provisioner cannot modify profiles.
+      tags:
+        - Access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessProfileDetails'
+      responses:
+        '200':
+          description: Updated profile and permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessProfileDetails'
+        '400':
+          description: Invalid profile or permission key
+          content: {}
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden
+          content: {}
+        '404':
+          description: Profile not found
+          content: {}
+        '409':
+          description: Conflicting profile update
+          content: {}
+  /access/users/{id}:
+    get:
+      operationId: getUserAccess
+      summary: Fetch access configuration for a user
+      description: Administrators can inspect users allowed by RBAC. A caller with `provisioning.manage` can inspect only non-administrator users carrying `kerstingCustomerRef`.
+      tags:
+        - Access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Profile assignment, overrides, restrictions and scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccess'
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden or target user is not correlated to Kersting
+          content: {}
+        '404':
+          description: User not found
+          content: {}
+    put:
+      operationId: putUserAccess
+      summary: Assign access configuration to a user
+      description: A restricted provisioner can assign only the configured Client profile to a correlated non-administrator user, with no permission overrides.
+      tags:
+        - Access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAccess'
+      responses:
+        '200':
+          description: Effective access after assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccess'
+        '400':
+          description: Invalid profile assignment or overrides
+          content: {}
+        '401':
+          description: Unauthorized
+          content: {}
+        '403':
+          description: Forbidden, uncorrelated target, arbitrary profile, or overrides requested
+          content: {}
+        '404':
+          description: User or profile not found
+          content: {}
+        '409':
+          description: Conflicting assignment
+          content: {}
   /audit:
     get:
       operationId: getAudit
@@ -3957,6 +4193,114 @@ paths:
           content: {}
 components:
   schemas:
+    AccessProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        disabled:
+          type: boolean
+    AccessProfileDetails:
+      type: object
+      required:
+        - profile
+        - permissions
+      properties:
+        profile:
+          $ref: '#/components/schemas/AccessProfile'
+        permissions:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+    UserPermissionOverride:
+      type: object
+      required:
+        - permissionKey
+        - effect
+      properties:
+        userId:
+          type: integer
+          format: int64
+        permissionKey:
+          type: string
+        effect:
+          type: string
+          enum:
+            - ALLOW
+            - DENY
+    EffectiveAccess:
+      type: object
+      properties:
+        profileId:
+          type: integer
+          format: int64
+        profileName:
+          type: [string, 'null']
+        permissions:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        profilePermissions:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        allowedOverrides:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        denied:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        legacy:
+          type: boolean
+    NativeRestrictions:
+      type: object
+      properties:
+        readonly:
+          type: boolean
+        deviceReadonly:
+          type: boolean
+        limitCommands:
+          type: boolean
+        disableReports:
+          type: boolean
+    ScopeSummary:
+      type: object
+      properties:
+        groups:
+          type: integer
+        devices:
+          type: integer
+    UserAccess:
+      type: object
+      required:
+        - profileId
+        - overrides
+      properties:
+        profileId:
+          type: integer
+          format: int64
+        overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserPermissionOverride'
+        effectiveAccess:
+          $ref: '#/components/schemas/EffectiveAccess'
+        nativeRestrictions:
+          $ref: '#/components/schemas/NativeRestrictions'
+        scope:
+          $ref: '#/components/schemas/ScopeSummary'
     Position:
       type: object
       properties:
