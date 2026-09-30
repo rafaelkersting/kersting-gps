@@ -121,7 +121,9 @@ public class PermissionsResource  extends BaseResource {
         for (LinkedHashMap<String, Long> entity: entities) {
             Permission permission = new Permission(entity);
             checkPermission(permission);
-            storage.addPermission(permission);
+            if (!UserDevicePermissionService.add(storage, permission)) {
+                continue;
+            }
             cacheManager.invalidatePermission(
                     true,
                     permission.getOwnerClass(), permission.getOwnerId(),
@@ -160,7 +162,9 @@ public class PermissionsResource  extends BaseResource {
         for (LinkedHashMap<String, Long> entity: entities) {
             Permission permission = new Permission(entity);
             checkPermission(permission);
-            storage.removePermission(permission);
+            if (!UserDevicePermissionService.remove(storage, permission)) {
+                continue;
+            }
             cacheManager.invalidatePermission(
                     true,
                     permission.getOwnerClass(), permission.getOwnerId(),

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.4.xsd"
+  logicalFilePath="changelog-6.16.1-kersting-user-device-unique">
+
+  <changeSet author="kersting" id="kersting-user-device-unique-v1">
+    <preConditions onFail="HALT" onError="HALT"
+                   onFailMessage="Duplicate tc_user_device pairs must be reviewed before adding the unique constraint">
+      <sqlCheck expectedResult="0"><![CDATA[
+        SELECT COUNT(*)
+        FROM (
+          SELECT userid, deviceid
+          FROM tc_user_device
+          GROUP BY userid, deviceid
+          HAVING COUNT(*) > 1
+        ) duplicate_pairs
+      ]]></sqlCheck>
+    </preConditions>
+    <addUniqueConstraint
+      tableName="tc_user_device"
+      columnNames="userid, deviceid"
+      constraintName="uk_user_device_userid_deviceid" />
+  </changeSet>
+</databaseChangeLog>
