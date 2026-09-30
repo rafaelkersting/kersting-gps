@@ -160,6 +160,11 @@ tasks.register('copyDependencies', Copy) {
 }
 assemble.dependsOn(copyDependencies)
 
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 jar {
     manifest {
         attributes(
