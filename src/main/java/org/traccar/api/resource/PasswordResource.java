@@ -15,6 +15,10 @@
  */
 package org.traccar.api.resource;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.traccar.api.BaseResource;
 import org.traccar.api.signature.TokenManager;
 import org.traccar.mail.MailManager;
@@ -28,6 +32,7 @@ import org.traccar.storage.query.Request;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.mail.MessagingException;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.POST;
@@ -38,11 +43,16 @@ import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 @Path("password")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
 public class PasswordResource extends BaseResource {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(PasswordResource.class);
+    private static final Cache<Long, Boolean> RESET_COOLDOWN = CacheBuilder.newBuilder()
+            .maximumSize(10_000).expireAfterWrite(1, TimeUnit.MINUTES).build();
 
     @Inject
     private MailManager mailManager;
@@ -57,14 +67,22 @@ public class PasswordResource extends BaseResource {
     @PermitAll
     @POST
     public Response reset(@FormParam("email") String email)
-            throws StorageException, MessagingException, GeneralSecurityException, IOException {
+            throws StorageException, GeneralSecurityException, IOException {
+        if (email == null || email.isBlank() || email.length() > 254) {
+            return Response.ok().build();
+        }
 
         User user = storage.getObject(User.class, new Request(
-                new Columns.All(), new Condition.Equals("LOWER(email)", email.toLowerCase(Locale.ROOT))));
-        if (user != null) {
+                new Columns.All(), new Condition.Equals("LOWER(email)", email.strip().toLowerCase(Locale.ROOT))));
+        if (user != null && !user.getDisabled() && RESET_COOLDOWN.asMap().putIfAbsent(user.getId(), true) == null) {
             var velocityContext = textTemplateFormatter.prepareContext(permissionsService.getServer(), user);
+            velocityContext.put("token", tokenManager.generatePasswordResetToken(user.getId()));
             var fullMessage = textTemplateFormatter.formatMessage(velocityContext, "passwordReset", false);
-            mailManager.sendMessage(user, true, fullMessage.subject(), fullMessage.body());
+            try {
+                mailManager.sendMessage(user, true, fullMessage.subject(), fullMessage.body());
+            } catch (MessagingException e) {
+                LOGGER.warn("Password reset delivery failed");
+            }
         }
         return Response.ok().build();
     }
@@ -72,14 +90,23 @@ public class PasswordResource extends BaseResource {
     @Path("update")
     @PermitAll
     @POST
-    public Response update(
-            @FormParam("token") String token, @FormParam("password") String password)
-            throws StorageException, GeneralSecurityException, IOException {
+    public Response update(@FormParam("token") String token, @FormParam("password") String password)
+            throws StorageException {
 
-        long userId = tokenManager.verifyToken(token).getUserId();
+        if (token == null || token.isBlank() || token.length() > 4096
+                || password == null || password.isBlank() || password.length() < 12 || password.length() > 128) {
+            throw new BadRequestException("Invalid reset link or password length");
+        }
+        long userId;
+        try {
+            userId = tokenManager.consumePasswordResetToken(token).getUserId();
+        } catch (SecurityException | GeneralSecurityException | IOException
+                | IndexOutOfBoundsException | IllegalArgumentException | NegativeArraySizeException e) {
+            throw new BadRequestException("Invalid or expired reset link");
+        }
         User user = storage.getObject(User.class, new Request(
                 new Columns.All(), new Condition.Equals("id", userId)));
-        if (user != null) {
+        if (user != null && !user.getDisabled()) {
             user.setPassword(password);
             storage.updateObject(user, new Request(
                     new Columns.Include("hashedPassword", "salt"),

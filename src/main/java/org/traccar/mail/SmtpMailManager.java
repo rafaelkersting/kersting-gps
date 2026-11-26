@@ -113,6 +113,9 @@ public final class SmtpMailManager implements MailManager {
         if (properties == null) {
             throw new MessagingException("No SMTP configuration found");
         }
+        if (config.getBoolean(Keys.MAIL_SMTP_SSL_CHECK_SERVER_IDENTITY)) {
+            properties.setProperty(Keys.MAIL_SMTP_SSL_CHECK_SERVER_IDENTITY.getKey(), "true");
+        }
 
         Session session = Session.getInstance(properties);
 

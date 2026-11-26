@@ -1241,6 +1241,10 @@ public final class Keys {
             "mail.smtp.ssl.enable",
             List.of(KeyType.CONFIG, KeyType.USER));
 
+    public static final ConfigKey<Boolean> MAIL_SMTP_SSL_CHECK_SERVER_IDENTITY = new BooleanConfigKey(
+            "mail.smtp.ssl.checkserveridentity",
+            List.of(KeyType.CONFIG));
+
     /**
      * If set to "*", all hosts are trusted. If set to a whitespace separated list of hosts, those hosts are trusted.
      * Otherwise, trust depends on the certificate the server presents.

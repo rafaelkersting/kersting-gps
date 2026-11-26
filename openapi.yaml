@@ -1370,7 +1370,7 @@ paths:
     post:
       operationId: postPasswordReset
       summary: Send password reset email
-      description: Always responds with `200` regardless of whether the email matches a user.
+      description: Returns the same success response for recognized and unrecognized addresses. Reset links expire after 15 minutes.
       tags:
         - Password
       security: []
@@ -1396,6 +1396,7 @@ paths:
     post:
       operationId: postPasswordUpdate
       summary: Set a new password using a reset token
+      description: Consumes a one-time password reset token. Session tokens are not accepted.
       tags:
         - Password
       security: []
@@ -1413,10 +1414,15 @@ paths:
                 password:
                   type: string
                   format: password
+                  minLength: 12
+                  maxLength: 128
         required: true
       responses:
         '200':
           description: OK
+          content: {}
+        '400':
+          description: Invalid or expired reset link, or invalid password length
           content: {}
         '404':
           description: User not found
