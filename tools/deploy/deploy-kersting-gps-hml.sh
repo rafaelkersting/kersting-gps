@@ -319,8 +319,16 @@ release="$(manifest_value release)"
 [[ "$deploy_ref" == "release/v0.1.0-homologacao" || \
   "$deploy_ref" == "codex/melhorar-associacao-geocercas" || \
   "$deploy_ref" == "codex/geofence-prod-clean" || \
-  "$deploy_ref" == "codex/posicao-gps-antiga" ]] || \
+  "$deploy_ref" == "codex/posicao-gps-antiga" || \
+  "$deploy_ref" == "codex/hml-vehicle-marker-opacity" ]] || \
   fail "Ref não autorizada para HML."
+if [[ "$deploy_ref" == "codex/hml-vehicle-marker-opacity" ]]; then
+  [[ "$deploy_type" == "frontend" &&
+    "$main_commit" == "9def191632d845cebc13aea2c393d817b86ffcbf" &&
+    "$frontend_commit" == "dfd39df410a3944d40f4bdf5f5d980bd293f85b1" &&
+    "$(basename "$previous_release")" == "8f15bb3dbc2b9e6c34daec6c7b6eab157a2d885f" ]] ||
+    fail "O candidato de opacidade exige os SHAs aprovados, somente frontend e rollback HML aprovado."
+fi
 [[ "$workflow" == "Publicar Homologação HML" ]] || fail "Workflow inesperado."
 [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[0-9]+$ ]] || fail "Identificação do workflow inválida."
 [[ "$built_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "Data de build inválida."
