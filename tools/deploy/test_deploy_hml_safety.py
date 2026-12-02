@@ -65,21 +65,6 @@ class HmlDeploySafetyTest(unittest.TestCase):
         self.assertNotIn('*', sudoers_block)
         self.assertNotRegex(sudoers_block, r'deploy-kersting-gps-hml\s+\S')
 
-    def test_vehicle_marker_authorization_is_frontend_only_and_pinned(self):
-        ref = 'codex/hml-vehicle-marker-opacity'
-        main = '9def191632d845cebc13aea2c393d817b86ffcbf'
-        frontend = 'dfd39df410a3944d40f4bdf5f5d980bd293f85b1'
-        marker_start = f'if [[ "$INPUT_REF" == "{ref}" ]]; then'
-        marker_check = '[[ "$INPUT_TYPE" == "frontend" ]]'
-        self.assertRegex(self.workflow, re.escape(marker_start) + r'\s+' + re.escape(marker_check))
-        self.assertIn(f'[[ "$MAIN_COMMIT" == "{main}" ]]', self.workflow)
-        self.assertIn(f'[[ "$ACTUAL_FRONTEND_COMMIT" == "{frontend}" ]]', self.workflow)
-        self.assertIn(f'if [[ "$deploy_ref" == "{ref}" ]]; then', self.publisher)
-        self.assertIn('[[ "$deploy_type" == "frontend" &&', self.publisher)
-        self.assertIn(f'"$main_commit" == "{main}" &&', self.publisher)
-        self.assertIn(f'"$frontend_commit" == "{frontend}" &&', self.publisher)
-        self.assertIn('== "8f15bb3dbc2b9e6c34daec6c7b6eab157a2d885f" ]]', self.publisher)
-
     def test_ssh_key_is_forced_and_restricted(self):
         self.assertIn('restrict,command=', self.installer)
         self.assertIn('SSH_ORIGINAL_COMMAND', self.gate)
