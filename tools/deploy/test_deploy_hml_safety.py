@@ -65,6 +65,21 @@ class HmlDeploySafetyTest(unittest.TestCase):
         self.assertNotIn('*', sudoers_block)
         self.assertNotRegex(sudoers_block, r'deploy-kersting-gps-hml\s+\S')
 
+    def test_geofence_entry_authorization_is_frontend_only_and_pinned(self):
+        ref = 'codex/hml-geofence-entry'
+        main = '6c4e11fe63898219afd6b14894243d50f9ea6841'
+        frontend = '5e6b16d12421c978c49af2b2794196a79259960f'
+        marker_start = f'if [[ "$INPUT_REF" == "{ref}" ]]; then'
+        marker_check = '[[ "$INPUT_TYPE" == "frontend" ]]'
+        self.assertRegex(self.workflow, re.escape(marker_start) + r'\s+' + re.escape(marker_check))
+        self.assertIn(f'[[ "$MAIN_COMMIT" == "{main}" ]]', self.workflow)
+        self.assertIn(f'[[ "$ACTUAL_FRONTEND_COMMIT" == "{frontend}" ]]', self.workflow)
+        self.assertIn(f'if [[ "$deploy_ref" == "{ref}" ]]; then', self.publisher)
+        self.assertIn('[[ "$deploy_type" == "frontend" &&', self.publisher)
+        self.assertIn(f'"$main_commit" == "{main}" &&', self.publisher)
+        self.assertIn(f'"$frontend_commit" == "{frontend}" &&', self.publisher)
+        self.assertIn('== "9def191632d845cebc13aea2c393d817b86ffcbf" ]]', self.publisher)
+
     def test_ssh_key_is_forced_and_restricted(self):
         self.assertIn('restrict,command=', self.installer)
         self.assertIn('SSH_ORIGINAL_COMMAND', self.gate)
