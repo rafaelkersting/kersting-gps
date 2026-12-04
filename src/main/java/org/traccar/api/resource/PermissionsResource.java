@@ -31,6 +31,7 @@ import org.traccar.model.Group;
 import org.traccar.model.Permission;
 import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
+import org.traccar.session.ConnectionManager;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -61,6 +62,9 @@ public class PermissionsResource  extends BaseResource {
     private CacheManager cacheManager;
 
     @Inject
+    private ConnectionManager connectionManager;
+
+    @Inject
     private LogAction actionLogger;
 
     @Inject
@@ -71,6 +75,15 @@ public class PermissionsResource  extends BaseResource {
 
     @Context
     private HttpServletRequest request;
+
+    private void invalidatePermission(Permission permission, boolean link) throws Exception {
+        connectionManager.invalidatePermission(
+                true, permission.getOwnerClass(), permission.getOwnerId(),
+                permission.getPropertyClass(), permission.getPropertyId(), link);
+        cacheManager.invalidatePermission(
+                true, permission.getOwnerClass(), permission.getOwnerId(),
+                permission.getPropertyClass(), permission.getPropertyId(), link);
+    }
 
     private void checkPermission(Permission permission) throws StorageException {
         provisioningAccessService.checkPermission(getUserId(), permission);
@@ -124,11 +137,7 @@ public class PermissionsResource  extends BaseResource {
             if (!UserDevicePermissionService.add(storage, permission)) {
                 continue;
             }
-            cacheManager.invalidatePermission(
-                    true,
-                    permission.getOwnerClass(), permission.getOwnerId(),
-                    permission.getPropertyClass(), permission.getPropertyId(),
-                    true);
+            invalidatePermission(permission, true);
             actionLogger.link(request, getUserId(),
                     permission.getOwnerClass(), permission.getOwnerId(),
                     permission.getPropertyClass(), permission.getPropertyId());
@@ -165,11 +174,7 @@ public class PermissionsResource  extends BaseResource {
             if (!UserDevicePermissionService.remove(storage, permission)) {
                 continue;
             }
-            cacheManager.invalidatePermission(
-                    true,
-                    permission.getOwnerClass(), permission.getOwnerId(),
-                    permission.getPropertyClass(), permission.getPropertyId(),
-                    false);
+            invalidatePermission(permission, false);
             actionLogger.unlink(request, getUserId(),
                     permission.getOwnerClass(), permission.getOwnerId(),
                     permission.getPropertyClass(), permission.getPropertyId());

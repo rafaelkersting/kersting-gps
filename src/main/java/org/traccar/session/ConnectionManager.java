@@ -47,7 +47,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -334,6 +333,10 @@ public class ConnectionManager implements BroadcastInterface {
         if (local) {
             broadcastService.updateEvent(true, userId, event);
         }
+        if (event.getDeviceId() != 0
+                && !deviceUsers.getOrDefault(event.getDeviceId(), Collections.emptySet()).contains(userId)) {
+            return;
+        }
         Set<UpdateListener> userListeners = listeners.get(userId);
         if (userListeners != null) {
             for (UpdateListener listener : userListeners) {
@@ -345,11 +348,27 @@ public class ConnectionManager implements BroadcastInterface {
     @Override
     public synchronized <T1 extends BaseModel, T2 extends BaseModel> void invalidatePermission(
             boolean local, Class<T1> clazz1, long id1, Class<T2> clazz2, long id2, boolean link) {
-        if (link && clazz1.equals(User.class) && clazz2.equals(Device.class)) {
-            if (listeners.containsKey(id1)) {
-                userDevices.get(id1).add(id2);
-                deviceUsers.put(id2, new HashSet<>(List.of(id1)));
+        if (!clazz1.equals(User.class) || !clazz2.equals(Device.class) || !listeners.containsKey(id1)) {
+            return;
+        }
+        if (link) {
+            userDevices.get(id1).add(id2);
+            deviceUsers.computeIfAbsent(id2, id -> new HashSet<>()).add(id1);
+        } else {
+            try {
+                var permission = new Condition.Permission(User.class, id1, Device.class);
+                if (storage.getObject(Device.class, new Request(new Columns.Include("id"),
+                        new Condition.And(new Condition.Equals("id", id2), permission))) != null) {
+                    return;
+                }
+            } catch (StorageException error) {
+                LOGGER.warn("Failed to refresh device {} permission for user {}", id2, id1, error);
             }
+            userDevices.get(id1).remove(id2);
+            deviceUsers.computeIfPresent(id2, (id, userIds) -> {
+                userIds.remove(id1);
+                return userIds.isEmpty() ? null : userIds;
+            });
         }
     }
 
