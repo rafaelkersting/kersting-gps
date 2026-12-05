@@ -5,6 +5,7 @@ import org.traccar.broadcast.BroadcastService;
 import org.traccar.config.Config;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
+import org.traccar.model.Group;
 import org.traccar.model.Position;
 import org.traccar.model.User;
 import org.traccar.storage.Storage;
@@ -82,6 +83,41 @@ class ConnectionManagerPermissionTest {
         Position position = position(deviceId);
         manager.updatePosition(false, position);
         verify(listener).onUpdatePosition(position);
+    }
+
+    @Test
+    void openListenerRefreshesEffectiveScopeWhenGroupLinkChanges() throws Exception {
+        long firstUser = 10;
+        long secondUser = 20;
+        long groupId = 30;
+        Device direct = new Device();
+        direct.setId(40);
+        Device grouped = new Device();
+        grouped.setId(50);
+        Storage storage = mock(Storage.class);
+        when(storage.getObjects(eq(Device.class), any()))
+                .thenReturn(List.of(direct), List.of(grouped), List.of(direct, grouped), List.of(direct));
+        var manager = new ConnectionManager(mock(Config.class), null, storage, null,
+                mock(BroadcastService.class), null);
+        var firstListener = mock(ConnectionManager.UpdateListener.class);
+        var secondListener = mock(ConnectionManager.UpdateListener.class);
+        manager.addListener(firstUser, firstListener);
+        manager.addListener(secondUser, secondListener);
+
+        manager.invalidatePermission(true, User.class, firstUser, Group.class, groupId, true);
+        Position granted = position(grouped.getId());
+        manager.updatePosition(false, granted);
+        verify(firstListener).onUpdatePosition(granted);
+        verify(secondListener).onUpdatePosition(granted);
+
+        manager.invalidatePermission(true, User.class, firstUser, Group.class, groupId, false);
+        Position revoked = position(grouped.getId());
+        Position stillDirect = position(direct.getId());
+        manager.updatePosition(false, revoked);
+        manager.updatePosition(false, stillDirect);
+        verify(firstListener, never()).onUpdatePosition(revoked);
+        verify(secondListener).onUpdatePosition(revoked);
+        verify(firstListener).onUpdatePosition(stillDirect);
     }
 
     private Position position(long deviceId) {

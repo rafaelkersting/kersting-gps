@@ -28,6 +28,7 @@ import org.traccar.database.NotificationManager;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
+import org.traccar.model.Group;
 import org.traccar.model.LogRecord;
 import org.traccar.model.Position;
 import org.traccar.model.User;
@@ -348,7 +349,20 @@ public class ConnectionManager implements BroadcastInterface {
     @Override
     public synchronized <T1 extends BaseModel, T2 extends BaseModel> void invalidatePermission(
             boolean local, Class<T1> clazz1, long id1, Class<T2> clazz2, long id2, boolean link) {
-        if (!clazz1.equals(User.class) || !clazz2.equals(Device.class) || !listeners.containsKey(id1)) {
+        if (!clazz1.equals(User.class) || !listeners.containsKey(id1)) {
+            return;
+        }
+        if (clazz2.equals(Group.class)) {
+            Set<Long> refreshed = Set.of();
+            try {
+                refreshed = loadDeviceIds(id1);
+            } catch (StorageException error) {
+                LOGGER.warn("Failed to refresh group device permissions for user {}", id1, error);
+            }
+            replaceDeviceIds(id1, refreshed);
+            return;
+        }
+        if (!clazz2.equals(Device.class)) {
             return;
         }
         if (link) {
@@ -365,11 +379,29 @@ public class ConnectionManager implements BroadcastInterface {
                 LOGGER.warn("Failed to refresh device {} permission for user {}", id2, id1, error);
             }
             userDevices.get(id1).remove(id2);
-            deviceUsers.computeIfPresent(id2, (id, userIds) -> {
-                userIds.remove(id1);
-                return userIds.isEmpty() ? null : userIds;
-            });
+            unlinkDevice(id1, id2);
         }
+    }
+
+    private Set<Long> loadDeviceIds(long userId) throws StorageException {
+        var devices = storage.getObjects(Device.class, new Request(
+                new Columns.Include("id"), new Condition.Permission(User.class, userId, Device.class)));
+        return devices.stream().map(BaseModel::getId).collect(Collectors.toSet());
+    }
+
+    private void unlinkDevice(long userId, long deviceId) {
+        deviceUsers.computeIfPresent(deviceId, (id, userIds) -> {
+            userIds.remove(userId);
+            return userIds.isEmpty() ? null : userIds;
+        });
+    }
+
+    private void replaceDeviceIds(long userId, Set<Long> deviceIds) {
+        var previous = userDevices.put(userId, new HashSet<>(deviceIds));
+        if (previous != null) {
+            previous.stream().filter(id -> !deviceIds.contains(id)).forEach(id -> unlinkDevice(userId, id));
+        }
+        deviceIds.forEach(id -> deviceUsers.computeIfAbsent(id, key -> new HashSet<>()).add(userId));
     }
 
     public synchronized void updateLog(LogRecord record) {
@@ -405,13 +437,9 @@ public class ConnectionManager implements BroadcastInterface {
     public synchronized void addListener(long userId, UpdateListener listener) throws StorageException {
         var set = listeners.get(userId);
         if (set == null) {
+            replaceDeviceIds(userId, loadDeviceIds(userId));
             set = new HashSet<>();
             listeners.put(userId, set);
-
-            var devices = storage.getObjects(Device.class, new Request(
-                    new Columns.Include("id"), new Condition.Permission(User.class, userId, Device.class)));
-            userDevices.put(userId, devices.stream().map(BaseModel::getId).collect(Collectors.toSet()));
-            devices.forEach(device -> deviceUsers.computeIfAbsent(device.getId(), id -> new HashSet<>()).add(userId));
         }
         set.add(listener);
     }
@@ -422,10 +450,7 @@ public class ConnectionManager implements BroadcastInterface {
         if (set.isEmpty()) {
             listeners.remove(userId);
 
-            userDevices.remove(userId).forEach(deviceId -> deviceUsers.computeIfPresent(deviceId, (x, userIds) -> {
-                userIds.remove(userId);
-                return userIds.isEmpty() ? null : userIds;
-            }));
+            userDevices.remove(userId).forEach(deviceId -> unlinkDevice(userId, deviceId));
         }
     }
 
