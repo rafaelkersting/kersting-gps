@@ -319,16 +319,8 @@ release="$(manifest_value release)"
 [[ "$deploy_ref" == "release/v0.1.0-homologacao" || \
   "$deploy_ref" == "codex/melhorar-associacao-geocercas" || \
   "$deploy_ref" == "codex/geofence-prod-clean" || \
-  "$deploy_ref" == "codex/posicao-gps-antiga" || \
-  "$deploy_ref" == "codex/hml-websocket-device-revocation" ]] || \
+  "$deploy_ref" == "codex/posicao-gps-antiga" ]] || \
   fail "Ref não autorizada para HML."
-if [[ "$deploy_ref" == "codex/hml-websocket-device-revocation" ]]; then
-  [[ "$deploy_type" == "completo" &&
-    "$main_commit" == "352e5e455481f71098774b3555e8a8f1f5b7ea3c" &&
-    "$frontend_commit" == "5e6b16d12421c978c49af2b2794196a79259960f" &&
-    "$(basename "$previous_release")" == "6c4e11fe63898219afd6b14894243d50f9ea6841" ]] ||
-    fail "O candidato WebSocket exige os SHAs aprovados, deploy completo e rollback HML aprovado."
-fi
 [[ "$workflow" == "Publicar Homologação HML" ]] || fail "Workflow inesperado."
 [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[0-9]+$ ]] || fail "Identificação do workflow inválida."
 [[ "$built_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "Data de build inválida."

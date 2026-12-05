@@ -34,7 +34,6 @@ env:
     codex/melhorar-associacao-geocercas
     codex/geofence-prod-clean
     codex/posicao-gps-antiga
-    codex/hml-websocket-device-revocation
   EXPECTED_ENVIRONMENT: homologacao
   EXPECTED_USER: deploy-hml
   EXPECTED_INTERNAL_URL: http://127.0.0.1:18082/
@@ -65,9 +64,6 @@ jobs:
             exit 1
           }
           [[ "$INPUT_TYPE" == "frontend" || "$INPUT_TYPE" == "completo" ]]
-          if [[ "$INPUT_REF" == "codex/hml-websocket-device-revocation" ]]; then
-            [[ "$INPUT_TYPE" == "completo" ]]
-          fi
           [[ "$EXPECTED_ENVIRONMENT" == "homologacao" ]]
           [[ "$EXPECTED_USER" == "deploy-hml" ]]
           [[ "$EXPECTED_INTERNAL_URL" == "http://127.0.0.1:18082/" ]]
@@ -121,10 +117,6 @@ jobs:
           ACTUAL_FRONTEND_COMMIT="$(git -C traccar-web rev-parse HEAD)"
           [[ "$ACTUAL_FRONTEND_COMMIT" == "$EXPECTED_FRONTEND_COMMIT" ]] || exit 1
           MAIN_COMMIT="$(git rev-parse HEAD)"
-          if [[ "$DEPLOY_REF" == "codex/hml-websocket-device-revocation" ]]; then
-            [[ "$MAIN_COMMIT" == "352e5e455481f71098774b3555e8a8f1f5b7ea3c" ]]
-            [[ "$ACTUAL_FRONTEND_COMMIT" == "5e6b16d12421c978c49af2b2794196a79259960f" ]]
-          fi
           printf 'MAIN_COMMIT=%s\n' "$MAIN_COMMIT" >> "$GITHUB_ENV"
           printf 'FRONTEND_COMMIT=%s\n' "$ACTUAL_FRONTEND_COMMIT" >> "$GITHUB_ENV"
 
