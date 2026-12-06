@@ -36,6 +36,7 @@ switched=0
 rollback_running=0
 production_pid_before=""
 production_restarts_before=""
+previous_jar_sha256=""
 
 log() {
   printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*"
@@ -178,6 +179,66 @@ manifest_value() {
   printf '%s' "$value"
 }
 
+jar_hash() {
+  sha256sum "$1/tracker-server.jar" | awk '{print $1}'
+}
+
+write_build_info() {
+  local backend_commit="$main_commit"
+  if [[ "$deploy_type" == frontend ]]; then
+    backend_commit="$(python3 - "$previous_release" "$previous_jar_sha256" <<'PY'
+import json
+import pathlib
+import re
+import sys
+
+previous = pathlib.Path(sys.argv[1])
+sidecar = previous / '.kersting-deploy-info'
+fields = dict(line.split('=', 1) for line in sidecar.read_text().splitlines()) if sidecar.exists() else {}
+if fields.get('type') == 'completo' and fields.get('release') == previous.name:
+    commit = fields.get('main_commit', '')
+    if commit != previous.name:
+        raise SystemExit('SHA do backend anterior diverge da release')
+    if fields.get('jar_sha256', sys.argv[2]) != sys.argv[2]:
+        raise SystemExit('Hash do backend anterior diverge do manifesto de deploy')
+else:
+    info = json.loads((previous / 'build-info.json').read_text())
+    if info.get('artifact_sha256') != sys.argv[2]:
+        raise SystemExit('Origem do backend preservado não comprovada; publique um pacote completo')
+    commit = info.get('root_commit_sha', '')
+if not re.fullmatch('[0-9a-f]{40}', commit):
+    raise SystemExit('SHA do backend preservado inválido')
+print(commit)
+PY
+)"
+  fi
+  python3 - "$new_release/build-info.json" "$backend_commit" "$frontend_commit" \
+    "$main_commit" "$built_at" "$installed_jar_sha256" <<'PY'
+import json
+import pathlib
+import sys
+
+output, backend, frontend, release, built_at, jar_sha256 = sys.argv[1:]
+pathlib.Path(output).write_text(json.dumps({
+    'root_commit_sha': backend,
+    'traccar_web_commit_sha': frontend,
+    'release': release,
+    'published_version': release,
+    'built_at': built_at,
+    'artifact_sha256': jar_sha256,
+}, indent=2) + '\n')
+PY
+}
+
+verify_running_release() {
+  local release_dir="$1" expected_hash="$2" pid
+  pid="$(systemctl show "$SERVICE_NAME" -p MainPID --value)"
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && \
+    [[ "$(realpath -e "$CURRENT_LINK")" == "$release_dir" ]] && \
+    [[ "$(realpath -e "/proc/$pid/cwd")" == "$release_dir" ]] && \
+    [[ "$(jar_hash "$release_dir")" == "$expected_hash" ]]
+}
+
 create_backups() {
   local timestamp="$1" dump_command
   runtime_backup="$BACKUP_DIR/runtime-antes-${main_commit:0:12}-${timestamp}.tar.gz"
@@ -221,7 +282,8 @@ restore_hml() {
     mv "$new_release" "$failed_release"
     log "Release com falha preservado em $failed_release"
   fi
-  validate_hml_runtime rollback && log "Rollback HML validado." || \
+  validate_hml_runtime rollback && verify_running_release "$previous_release" "$previous_jar_sha256" && \
+    log "Rollback HML validado." || \
     log "FALHA CRÍTICA: rollback HML não passou no smoke."
   assert_production_untouched || log "FALHA CRÍTICA: estado de produção divergiu durante rollback."
   set -e
@@ -250,7 +312,7 @@ trap cleanup EXIT
 
 [[ "$EUID" -eq 0 ]] || fail "Execute via sudo controlado do usuário deploy-hml."
 [[ "$#" -eq 0 ]] || fail "Este publicador não aceita argumentos."
-for command in awk basename chmod chown cp curl date dirname find firewall-cmd flock grep gunzip gzip \
+for command in awk basename chmod chown cmp cp curl date dirname find firewall-cmd flock grep gunzip gzip \
   install ln mariadb mkdir mktemp mv python3 realpath rm sed sha256sum sleep sort ss systemctl tar tee wc; do
   require_command "$command"
 done
@@ -268,6 +330,7 @@ previous_release="$(realpath -e "$CURRENT_LINK")"
 [[ "$(dirname "$previous_release")" == "$RELEASES_DIR" ]] || fail "current aponta para fora de releases HML."
 [[ -s "$previous_release/tracker-server.jar" && -s "$previous_release/web/index.html" ]] || \
   fail "Release HML atual incompleto."
+previous_jar_sha256="$(jar_hash "$previous_release")"
 systemctl is-active --quiet "$SERVICE_NAME" || fail "Traccar HML não está ativo."
 systemctl is-active --quiet "$API_SERVICE" || fail "API HML não está ativa."
 
@@ -299,8 +362,8 @@ work_dir="$(mktemp -d "$INCOMING_DIR/extract.XXXXXXXX")"
 tar --no-same-owner --no-same-permissions -C "$work_dir" -xzf "$artifact_path"
 [[ -z "$(find "$work_dir" ! -type f ! -type d -print -quit)" ]] || fail "Pacote contém tipo não autorizado."
 [[ -s "$work_dir/deploy-info" && -s "$work_dir/web/index.html" ]] || fail "Pacote HML incompleto."
-[[ "$(wc -l < "$work_dir/deploy-info")" == "10" ]] || fail "Manifesto deve conter exatamente 10 campos."
-grep -Ev '^(main_commit|frontend_commit|type|ref|built_at|workflow|run_id|run_attempt|run_url|release)=' \
+[[ "$(wc -l < "$work_dir/deploy-info")" == "11" ]] || fail "Manifesto deve conter exatamente 11 campos."
+grep -Ev '^(main_commit|frontend_commit|type|ref|built_at|workflow|run_id|run_attempt|run_url|release|jar_sha256)=' \
   "$work_dir/deploy-info" | grep -q . && fail "Manifesto contém campo não autorizado."
 
 main_commit="$(manifest_value main_commit)"
@@ -313,6 +376,7 @@ run_id="$(manifest_value run_id)"
 run_attempt="$(manifest_value run_attempt)"
 run_url="$(manifest_value run_url)"
 release="$(manifest_value release)"
+package_jar_sha256="$(manifest_value jar_sha256)"
 
 [[ "$main_commit" =~ ^[0-9a-f]{40}$ && "$frontend_commit" =~ ^[0-9a-f]{40}$ ]] || fail "SHAs inválidos."
 [[ "$deploy_type" == "frontend" || "$deploy_type" == "completo" ]] || fail "Tipo inválido."
@@ -338,8 +402,14 @@ fi
 
 if [[ "$deploy_type" == "completo" ]]; then
   [[ -s "$work_dir/tracker-server.jar" ]] || fail "JAR ausente."
+  [[ "$package_jar_sha256" =~ ^[0-9a-f]{64}$ && "$(jar_hash "$work_dir")" == "$package_jar_sha256" ]] || \
+    fail "SHA-256 do JAR diverge do manifesto do pacote."
   [[ -d "$work_dir/lib" && -n "$(find "$work_dir/lib" -mindepth 1 -maxdepth 1 -print -quit)" ]] || fail "Lib ausente."
   [[ -s "$work_dir/schema/changelog-master.xml" ]] || fail "Schema ausente."
+  installed_jar_sha256="$package_jar_sha256"
+else
+  [[ "$package_jar_sha256" == unchanged ]] || fail "Pacote frontend não pode declarar um JAR novo."
+  installed_jar_sha256="$previous_jar_sha256"
 fi
 
 new_release="$RELEASES_DIR/$main_commit"
@@ -359,6 +429,9 @@ if [[ "$deploy_type" == "completo" ]]; then
   cp -a "$work_dir/schema" "$new_release/schema"
 fi
 install -o root -g traccar-hml -m 0640 "$work_dir/deploy-info" "$new_release/.kersting-deploy-info"
+[[ "$(jar_hash "$new_release")" == "$installed_jar_sha256" ]] || fail "Hash do JAR instalado diverge."
+cmp -s "$work_dir/web/index.html" "$new_release/web/index.html" || fail "Frontend instalado diverge do pacote."
+write_build_info
 chown -R root:traccar-hml "$new_release"
 chmod -R u=rwX,g=rX,o= "$new_release"
 [[ -s "$new_release/tracker-server.jar" && -s "$new_release/web/index.html" ]] || fail "Novo release falhou na validação estática."
@@ -367,13 +440,15 @@ ln -s "$new_release" "$RUNTIME_ROOT/.current.new"
 mv -Tf "$RUNTIME_ROOT/.current.new" "$CURRENT_LINK"
 switched=1
 systemctl restart "$SERVICE_NAME"
-validate_hml_runtime publicado || fail "Smoke HML falhou."
+validate_hml_runtime publicado
+verify_running_release "$new_release" "$installed_jar_sha256"
 assert_production_untouched
 switched=0
 
 log "Publicação HML concluída."
 log "main_commit=$main_commit"
 log "frontend_commit=$frontend_commit"
+log "artifact_sha256=$installed_jar_sha256"
 log "ref=$deploy_ref"
 log "release=$new_release"
 log "runtime_backup=$runtime_backup"

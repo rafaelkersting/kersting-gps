@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 
+import json
 import re
+import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -114,6 +117,72 @@ class HmlDeploySafetyTest(unittest.TestCase):
             self.publisher,
             r'(?i)-e\s+"(?:UPDATE|DELETE|INSERT|ALTER|DROP|CREATE)\b',
         )
+
+    def test_manifest_records_new_and_preserved_backend(self):
+        function = self.publisher.split('\nwrite_build_info() {\n', 1)[1].split('\n}\n', 1)[0]
+        script = 'set -euo pipefail\nwrite_build_info() {\n' + function + '\n}\n' + """
+new_release=$1 previous_release=$2 deploy_type=$3
+main_commit=$4 frontend_commit=$5
+built_at=2026-12-07T08:00:00Z
+installed_jar_sha256=$6 previous_jar_sha256=$6
+write_build_info
+"""
+        application = 'a' * 40
+        frontend = 'b' * 40
+        previous = 'c' * 40
+        jar = 'd' * 64
+        with tempfile.TemporaryDirectory() as root:
+            destination = Path(root) / application
+            destination.mkdir()
+            prior = Path(root) / previous
+            prior.mkdir()
+            sidecar = prior / '.kersting-deploy-info'
+            sidecar.write_text(f'type=completo\nrelease={previous}\nmain_commit={previous}\njar_sha256={jar}\n')
+            for mode, backend in (('completo', application), ('frontend', previous)):
+                args = ['bash', '-c', script, '--', str(destination), str(prior), mode, application, frontend, jar]
+                subprocess.run(args, check=True)
+                info = json.loads((destination / 'build-info.json').read_text())
+                self.assertEqual(backend, info['root_commit_sha'])
+                self.assertEqual(frontend, info['traccar_web_commit_sha'])
+                self.assertEqual(application, info['published_version'])
+                self.assertEqual(application, info['release'])
+                self.assertEqual(jar, info['artifact_sha256'])
+                self.assertEqual('2026-12-07T08:00:00Z', info['built_at'])
+            sidecar.write_text(sidecar.read_text().replace(jar, 'e' * 64))
+            with self.assertRaises(subprocess.CalledProcessError):
+                subprocess.run(args, check=True, capture_output=True)
+
+    def test_workflow_checks_report_and_publisher_checks_rollback(self):
+        self.assertIn('artifact_sha256=$PACKAGE_JAR_SHA256', self.workflow)
+        self.assertIn('frontend_commit=$FRONTEND_COMMIT', self.workflow)
+        self.assertIn('verify_running_release "$new_release" "$installed_jar_sha256"', self.publisher)
+        self.assertIn('verify_running_release "$previous_release" "$previous_jar_sha256"', self.publisher)
+        self.assertIn('realpath -e "/proc/$pid/cwd"', self.publisher)
+
+    def test_runtime_verification_rejects_wrong_process_release_or_hash(self):
+        function = self.publisher.split('\nverify_running_release() {\n', 1)[1].split('\n}\n', 1)[0]
+        script = 'set -euo pipefail\nverify_running_release() {\n' + function + '\n}\n' + """
+SERVICE_NAME=traccar-hml.service
+CURRENT_LINK=/opt/traccar-hml/current
+expected=/opt/traccar-hml/releases/target
+systemctl() { printf '%s\n' 42; }
+realpath() {
+  if [[ $2 == "$CURRENT_LINK" ]]; then printf '%s\n' "$link_directory"; else printf '%s\n' "$process_directory"; fi
+}
+jar_hash() { printf '%s\n' "$active_hash"; }
+link_directory=$1 process_directory=$2 active_hash=$3
+verify_running_release "$expected" expected_hash
+"""
+        target = '/opt/traccar-hml/releases/target'
+        previous = '/opt/traccar-hml/releases/previous'
+        for current, process, digest, expected in (
+            (target, target, 'expected_hash', 0),
+            (previous, target, 'expected_hash', 1),
+            (target, previous, 'expected_hash', 1),
+            (target, target, 'changed_hash', 1),
+        ):
+            args = ['bash', '-c', script, '--', current, process, digest]
+            self.assertEqual(expected, subprocess.run(args).returncode)
 
 
 if __name__ == '__main__':

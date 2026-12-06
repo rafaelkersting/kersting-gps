@@ -187,8 +187,10 @@ jobs:
           rm -rf "$PACKAGE_DIR"
           mkdir -p "$PACKAGE_DIR/web"
           cp -a source/traccar-web/build/. "$PACKAGE_DIR/web/"
+          jar_sha256=unchanged
           if [[ "$DEPLOY_TYPE" == "completo" ]]; then
             cp source/target/tracker-server.jar "$PACKAGE_DIR/tracker-server.jar"
+            jar_sha256="$(sha256sum "$PACKAGE_DIR/tracker-server.jar" | awk '{print $1}')"
             cp -a source/target/lib "$PACKAGE_DIR/lib"
             cp -a source/schema "$PACKAGE_DIR/schema"
           fi
@@ -203,10 +205,12 @@ jobs:
             printf 'run_attempt=%s\n' "$GITHUB_RUN_ATTEMPT"
             printf 'run_url=https://github.com/%s/actions/runs/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
             printf 'release=%s\n' "$MAIN_COMMIT"
+            printf 'jar_sha256=%s\n' "$jar_sha256"
           } > "$PACKAGE_DIR/deploy-info"
           tar -C "$PACKAGE_DIR" -czf "$ARCHIVE_PATH" .
           printf 'ARCHIVE_NAME=%s\n' "$ARCHIVE_NAME" >> "$GITHUB_ENV"
           printf 'ARCHIVE_PATH=%s\n' "$ARCHIVE_PATH" >> "$GITHUB_ENV"
+          printf 'PACKAGE_JAR_SHA256=%s\n' "$jar_sha256" >> "$GITHUB_ENV"
           echo "SHA-256: $(sha256sum "$ARCHIVE_PATH" | awk '{print $1}')"
 
       - name: Configurar SSH exclusivo da HML
@@ -265,7 +269,14 @@ jobs:
           ssh -p "$HML_VPS_PORT" -i "$HOME/.ssh/deploy_hml_key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$HML_VPS_USER@$HML_VPS_HOST" deploy
+            "$HML_VPS_USER@$HML_VPS_HOST" deploy | tee "$RUNNER_TEMP/kersting-hml-deploy.log"
+          grep -Fq "release=/opt/traccar-hml/releases/$MAIN_COMMIT" "$RUNNER_TEMP/kersting-hml-deploy.log"
+          grep -Fq "frontend_commit=$FRONTEND_COMMIT" "$RUNNER_TEMP/kersting-hml-deploy.log"
+          if [[ "$DEPLOY_TYPE" == "completo" ]]; then
+            grep -Fq "artifact_sha256=$PACKAGE_JAR_SHA256" "$RUNNER_TEMP/kersting-hml-deploy.log"
+          else
+            grep -Eq 'artifact_sha256=[0-9a-f]{64}$' "$RUNNER_TEMP/kersting-hml-deploy.log"
+          fi
           curl --fail --silent --show-error --location --max-time 20 "$EXPECTED_PUBLIC_URL" >/dev/null
 
       - name: Limpar entrada HML
