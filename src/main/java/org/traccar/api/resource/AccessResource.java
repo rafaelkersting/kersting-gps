@@ -1,6 +1,7 @@
 package org.traccar.api.resource;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -57,8 +58,7 @@ public class AccessResource extends BaseResource {
     @Path("catalog")
     @GET
     public Set<String> getCatalog() throws StorageException {
-        permissionsService.checkAdmin(getUserId());
-        accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
+        checkProfileViewer();
         return AccessPermissions.ALL;
     }
 
@@ -71,8 +71,7 @@ public class AccessResource extends BaseResource {
     @Path("profiles")
     @GET
     public List<AccessProfile> getProfiles() throws StorageException {
-        permissionsService.checkAdmin(getUserId());
-        accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
+        checkProfileViewer();
         return storage.getObjects(AccessProfile.class, new Request(
                 new Columns.All(), null, new Order("name", false, 0, 0)));
     }
@@ -81,10 +80,13 @@ public class AccessResource extends BaseResource {
     @GET
     public ProfileDetails getProfile(@PathParam("id") long profileId) throws StorageException {
         if (provisioningAccessService.isProvisioner(getUserId())) {
-            provisioningAccessService.checkClientProfile(getUserId(), profileId);
+            try {
+                provisioningAccessService.checkClientProfile(getUserId(), profileId);
+            } catch (SecurityException error) {
+                throw new ForbiddenException();
+            }
         } else {
-            permissionsService.checkAdmin(getUserId());
-            accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
+            checkProfileViewer();
         }
         AccessProfile profile = storage.getObject(AccessProfile.class, new Request(
                 new Columns.All(), new Condition.Equals("id", profileId)));
@@ -95,6 +97,16 @@ public class AccessResource extends BaseResource {
                         new Columns.All(), new Condition.Equals("profileId", profileId))).stream()
                 .map(AccessProfilePermission::getPermissionKey).collect(java.util.stream.Collectors.toSet());
         return new ProfileDetails(profile, permissions);
+    }
+
+    private void checkProfileViewer() throws StorageException {
+        long userId = getUserId();
+        try {
+            permissionsService.checkAdmin(userId);
+        } catch (SecurityException error) {
+            throw new ForbiddenException();
+        }
+        accessControlService.checkPermission(userId, AccessPermissions.ACCESS_PROFILE_VIEW);
     }
 
     @Path("profiles")
