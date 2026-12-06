@@ -387,16 +387,8 @@ fi
 [[ "$deploy_ref" == "release/v0.1.0-homologacao" || \
   "$deploy_ref" == "codex/melhorar-associacao-geocercas" || \
   "$deploy_ref" == "codex/geofence-prod-clean" || \
-  "$deploy_ref" == "codex/posicao-gps-antiga" || \
-  "$deploy_ref" == "codex/hml-manifest-app-runtime" ]] || \
+  "$deploy_ref" == "codex/posicao-gps-antiga" ]] || \
   fail "Ref não autorizada para HML."
-if [[ "$deploy_ref" == "codex/hml-manifest-app-runtime" ]]; then
-  [[ "$manifest_lines" == 11 && "$deploy_type" == "completo" &&
-    "$main_commit" == "a5cec54019d2e05ab6b33800630daff4011f0f15" &&
-    "$frontend_commit" == "733adf891d85f8e126605d11ee9625acca6c1974" &&
-    "$(basename "$previous_release")" == "9cdc5aee875ea1fda8da97d6d6bc9a7dd0b9f7c2" ]] ||
-    fail "A publicação do manifesto exige os SHAs e o rollback HML aprovados."
-fi
 [[ "$workflow" == "Publicar Homologação HML" ]] || fail "Workflow inesperado."
 [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[0-9]+$ ]] || fail "Identificação do workflow inválida."
 [[ "$built_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "Data de build inválida."
