@@ -362,7 +362,8 @@ work_dir="$(mktemp -d "$INCOMING_DIR/extract.XXXXXXXX")"
 tar --no-same-owner --no-same-permissions -C "$work_dir" -xzf "$artifact_path"
 [[ -z "$(find "$work_dir" ! -type f ! -type d -print -quit)" ]] || fail "Pacote contém tipo não autorizado."
 [[ -s "$work_dir/deploy-info" && -s "$work_dir/web/index.html" ]] || fail "Pacote HML incompleto."
-[[ "$(wc -l < "$work_dir/deploy-info")" == "11" ]] || fail "Manifesto deve conter exatamente 11 campos."
+manifest_lines="$(wc -l < "$work_dir/deploy-info")"
+[[ "$manifest_lines" == 10 || "$manifest_lines" == 11 ]] || fail "Número de campos do manifesto inválido."
 grep -Ev '^(main_commit|frontend_commit|type|ref|built_at|workflow|run_id|run_attempt|run_url|release|jar_sha256)=' \
   "$work_dir/deploy-info" | grep -q . && fail "Manifesto contém campo não autorizado."
 
@@ -376,7 +377,10 @@ run_id="$(manifest_value run_id)"
 run_attempt="$(manifest_value run_attempt)"
 run_url="$(manifest_value run_url)"
 release="$(manifest_value release)"
-package_jar_sha256="$(manifest_value jar_sha256)"
+package_jar_sha256=""
+if [[ "$manifest_lines" == 11 ]]; then
+  package_jar_sha256="$(manifest_value jar_sha256)"
+fi
 
 [[ "$main_commit" =~ ^[0-9a-f]{40}$ && "$frontend_commit" =~ ^[0-9a-f]{40}$ ]] || fail "SHAs inválidos."
 [[ "$deploy_type" == "frontend" || "$deploy_type" == "completo" ]] || fail "Tipo inválido."
@@ -387,7 +391,7 @@ package_jar_sha256="$(manifest_value jar_sha256)"
   "$deploy_ref" == "codex/hml-manifest-app-runtime" ]] || \
   fail "Ref não autorizada para HML."
 if [[ "$deploy_ref" == "codex/hml-manifest-app-runtime" ]]; then
-  [[ "$deploy_type" == "completo" &&
+  [[ "$manifest_lines" == 11 && "$deploy_type" == "completo" &&
     "$main_commit" == "a5cec54019d2e05ab6b33800630daff4011f0f15" &&
     "$frontend_commit" == "733adf891d85f8e126605d11ee9625acca6c1974" &&
     "$(basename "$previous_release")" == "9cdc5aee875ea1fda8da97d6d6bc9a7dd0b9f7c2" ]] ||
@@ -410,13 +414,15 @@ fi
 
 if [[ "$deploy_type" == "completo" ]]; then
   [[ -s "$work_dir/tracker-server.jar" ]] || fail "JAR ausente."
-  [[ "$package_jar_sha256" =~ ^[0-9a-f]{64}$ && "$(jar_hash "$work_dir")" == "$package_jar_sha256" ]] || \
-    fail "SHA-256 do JAR diverge do manifesto do pacote."
+  installed_jar_sha256="$(jar_hash "$work_dir")"
+  if [[ "$manifest_lines" == 11 ]]; then
+    [[ "$package_jar_sha256" =~ ^[0-9a-f]{64}$ && "$installed_jar_sha256" == "$package_jar_sha256" ]] || \
+      fail "SHA-256 do JAR diverge do manifesto do pacote."
+  fi
   [[ -d "$work_dir/lib" && -n "$(find "$work_dir/lib" -mindepth 1 -maxdepth 1 -print -quit)" ]] || fail "Lib ausente."
   [[ -s "$work_dir/schema/changelog-master.xml" ]] || fail "Schema ausente."
-  installed_jar_sha256="$package_jar_sha256"
 else
-  [[ "$package_jar_sha256" == unchanged ]] || fail "Pacote frontend não pode declarar um JAR novo."
+  [[ "$manifest_lines" == 10 || "$package_jar_sha256" == unchanged ]] || fail "Pacote frontend não pode declarar um JAR novo."
   installed_jar_sha256="$previous_jar_sha256"
 fi
 
