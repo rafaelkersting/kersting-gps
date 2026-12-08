@@ -29,6 +29,7 @@ import org.traccar.storage.query.Order;
 import org.traccar.storage.query.Request;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -70,7 +71,11 @@ public class GeofenceResource extends ExtendedObjectResource<Geofence> {
         long userId = getUserId();
         accessControlService.checkPermission(userId, AccessPermissions.GEOFENCE_VIEW);
         accessControlService.checkPermission(userId, AccessPermissions.DEVICE_VIEW);
-        permissionsService.checkPermission(Geofence.class, userId, geofenceId);
+        try {
+            permissionsService.checkPermission(Geofence.class, userId, geofenceId);
+        } catch (SecurityException ignored) {
+            throw new ForbiddenException();
+        }
         return storage.getObjects(Device.class, new Request(
                 new Columns.Include("id", "name"),
                 new Condition.And(

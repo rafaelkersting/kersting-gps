@@ -3,6 +3,7 @@ package org.traccar.api.resource;
 import jakarta.ws.rs.ForbiddenException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.traccar.api.ResourceErrorHandler;
 import org.traccar.api.security.AccessControlService;
 import org.traccar.api.security.AccessPermissions;
 import org.traccar.api.security.PermissionsService;
@@ -80,10 +81,14 @@ public class GeofenceDeviceScopeTest {
     @Test
     void geofenceOutsideUserScopeDeniesBeforeQueryingLinks() throws Exception {
         var resource = new Fixture();
-        doThrow(new SecurityException()).when(resource.nativePermissions)
+        doThrow(new SecurityException("internal access policy")).when(resource.nativePermissions)
                 .checkPermission(Geofence.class, USER_ID, GEOFENCE_ID);
 
-        assertThrows(SecurityException.class, () -> resource.getLinkedDevices(GEOFENCE_ID));
+        var denial = assertThrows(ForbiddenException.class, () -> resource.getLinkedDevices(GEOFENCE_ID));
+        try (var response = new ResourceErrorHandler().toResponse(denial)) {
+            assertEquals(403, response.getStatus());
+            assertFalse(response.hasEntity());
+        }
         verifyNoInteractions(resource.database);
     }
 }
