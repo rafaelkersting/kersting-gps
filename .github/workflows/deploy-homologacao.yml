@@ -34,6 +34,7 @@ env:
     codex/melhorar-associacao-geocercas
     codex/geofence-prod-clean
     codex/posicao-gps-antiga
+    codex/hml-pwa-update-toast
   EXPECTED_ENVIRONMENT: homologacao
   EXPECTED_USER: deploy-hml
   EXPECTED_INTERNAL_URL: http://127.0.0.1:18082/
@@ -64,6 +65,9 @@ jobs:
             exit 1
           }
           [[ "$INPUT_TYPE" == "frontend" || "$INPUT_TYPE" == "completo" ]]
+          if [[ "$INPUT_REF" == "codex/hml-pwa-update-toast" ]]; then
+            [[ "$INPUT_TYPE" == "frontend" ]]
+          fi
           [[ "$EXPECTED_ENVIRONMENT" == "homologacao" ]]
           [[ "$EXPECTED_USER" == "deploy-hml" ]]
           [[ "$EXPECTED_INTERNAL_URL" == "http://127.0.0.1:18082/" ]]
@@ -117,6 +121,10 @@ jobs:
           ACTUAL_FRONTEND_COMMIT="$(git -C traccar-web rev-parse HEAD)"
           [[ "$ACTUAL_FRONTEND_COMMIT" == "$EXPECTED_FRONTEND_COMMIT" ]] || exit 1
           MAIN_COMMIT="$(git rev-parse HEAD)"
+          if [[ "$DEPLOY_REF" == "codex/hml-pwa-update-toast" ]]; then
+            [[ "$MAIN_COMMIT" == "c7437c1ab0be81a0ee7f4d30b65f81bec4f539cb" ]]
+            [[ "$ACTUAL_FRONTEND_COMMIT" == "b89d9f759cd8a9c2a4ee22a8cf468b4e3133c25d" ]]
+          fi
           printf 'MAIN_COMMIT=%s\n' "$MAIN_COMMIT" >> "$GITHUB_ENV"
           printf 'FRONTEND_COMMIT=%s\n' "$ACTUAL_FRONTEND_COMMIT" >> "$GITHUB_ENV"
 
