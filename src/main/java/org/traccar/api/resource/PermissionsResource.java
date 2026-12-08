@@ -27,6 +27,7 @@ import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Command;
 import org.traccar.model.Device;
+import org.traccar.model.Geofence;
 import org.traccar.model.Group;
 import org.traccar.model.Permission;
 import org.traccar.model.User;
@@ -87,6 +88,11 @@ public class PermissionsResource  extends BaseResource {
 
     private void checkPermission(Permission permission) throws StorageException {
         provisioningAccessService.checkPermission(getUserId(), permission);
+        if (permission.getPropertyClass().equals(Geofence.class)
+                && (permission.getOwnerClass().equals(Device.class)
+                || permission.getOwnerClass().equals(Group.class))) {
+            accessControlService.checkPermission(getUserId(), AccessPermissions.GEOFENCE_EDIT);
+        }
         if (permission.getOwnerClass().equals(User.class)
                 && (permission.getPropertyClass().equals(Device.class)
                 || permission.getPropertyClass().equals(Group.class))) {
