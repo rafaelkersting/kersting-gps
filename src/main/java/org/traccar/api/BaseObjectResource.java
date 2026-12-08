@@ -40,6 +40,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 public abstract class BaseObjectResource<T extends BaseModel> extends BaseResource {
@@ -99,7 +100,14 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
     @Path("{id}")
     @GET
     public Response getSingle(@PathParam("id") long id) throws StorageException {
-        permissionsService.checkPermission(baseClass, getUserId(), id);
+        try {
+            permissionsService.checkPermission(baseClass, getUserId(), id);
+        } catch (SecurityException ignored) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .type(MediaType.TEXT_PLAIN_TYPE)
+                    .entity("Forbidden")
+                    .build();
+        }
         checkAccessPermission(getViewAccessPermission(id));
         T entity = storage.getObject(baseClass, new Request(
                 new Columns.All(), new Condition.Equals("id", id)));
