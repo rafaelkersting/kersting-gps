@@ -34,6 +34,7 @@ env:
     codex/melhorar-associacao-geocercas
     codex/geofence-prod-clean
     codex/posicao-gps-antiga
+    codex/hml-geofence-device-selection
   EXPECTED_ENVIRONMENT: homologacao
   EXPECTED_USER: deploy-hml
   EXPECTED_INTERNAL_URL: http://127.0.0.1:18082/
@@ -64,6 +65,9 @@ jobs:
             exit 1
           }
           [[ "$INPUT_TYPE" == "frontend" || "$INPUT_TYPE" == "completo" ]]
+          if [[ "$INPUT_REF" == "codex/hml-geofence-device-selection" ]]; then
+            [[ "$INPUT_TYPE" == "completo" ]]
+          fi
           [[ "$EXPECTED_ENVIRONMENT" == "homologacao" ]]
           [[ "$EXPECTED_USER" == "deploy-hml" ]]
           [[ "$EXPECTED_INTERNAL_URL" == "http://127.0.0.1:18082/" ]]
@@ -117,6 +121,10 @@ jobs:
           ACTUAL_FRONTEND_COMMIT="$(git -C traccar-web rev-parse HEAD)"
           [[ "$ACTUAL_FRONTEND_COMMIT" == "$EXPECTED_FRONTEND_COMMIT" ]] || exit 1
           MAIN_COMMIT="$(git rev-parse HEAD)"
+          if [[ "$DEPLOY_REF" == "codex/hml-geofence-device-selection" ]]; then
+            [[ "$MAIN_COMMIT" == "491ae2fb1cb7b0efd144656864eff67691a584cb" ]]
+            [[ "$ACTUAL_FRONTEND_COMMIT" == "e76bea6a38badb451801c4129aee5b3405d180c1" ]]
+          fi
           printf 'MAIN_COMMIT=%s\n' "$MAIN_COMMIT" >> "$GITHUB_ENV"
           printf 'FRONTEND_COMMIT=%s\n' "$ACTUAL_FRONTEND_COMMIT" >> "$GITHUB_ENV"
 
