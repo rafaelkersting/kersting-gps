@@ -387,16 +387,8 @@ fi
 [[ "$deploy_ref" == "release/v0.1.0-homologacao" || \
   "$deploy_ref" == "codex/melhorar-associacao-geocercas" || \
   "$deploy_ref" == "codex/geofence-prod-clean" || \
-  "$deploy_ref" == "codex/posicao-gps-antiga" || \
-  "$deploy_ref" == "codex/hml-geofence-completion" ]] || \
+  "$deploy_ref" == "codex/posicao-gps-antiga" ]] || \
   fail "Ref não autorizada para HML."
-if [[ "$deploy_ref" == "codex/hml-geofence-completion" ]]; then
-  [[ "$manifest_lines" == 11 && "$deploy_type" == "completo" &&
-    "$main_commit" == "ea7ed63c152364406894398aaf951359aa8ab1ff" &&
-    "$frontend_commit" == "a1c81000244967354f5b3b861b3c52e2533f0879" &&
-    "$(basename "$previous_release")" == "c7437c1ab0be81a0ee7f4d30b65f81bec4f539cb" ]] ||
-    fail "A correção de geocercas exige os SHAs e o rollback HML fixados."
-fi
 [[ "$workflow" == "Publicar Homologação HML" ]] || fail "Workflow inesperado."
 [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[0-9]+$ ]] || fail "Identificação do workflow inválida."
 [[ "$built_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "Data de build inválida."
