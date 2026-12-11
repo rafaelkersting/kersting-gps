@@ -16,12 +16,16 @@
  */
 package org.traccar.notificators;
 
+import org.traccar.api.security.AccessControlService;
+import org.traccar.api.security.AccessPermissions;
 import org.traccar.model.Event;
 import org.traccar.model.Notification;
 import org.traccar.model.Position;
 import org.traccar.model.User;
+import org.traccar.notification.MessageException;
 import org.traccar.notification.NotificationFormatter;
 import org.traccar.session.ConnectionManager;
+import org.traccar.storage.StorageException;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -31,16 +35,28 @@ public final class NotificatorWeb extends Notificator {
 
     private final ConnectionManager connectionManager;
     private final NotificationFormatter notificationFormatter;
+    private final AccessControlService accessControlService;
 
     @Inject
-    public NotificatorWeb(ConnectionManager connectionManager, NotificationFormatter notificationFormatter) {
+    public NotificatorWeb(ConnectionManager connectionManager, NotificationFormatter notificationFormatter,
+            AccessControlService accessControlService) {
         super(null);
         this.connectionManager = connectionManager;
         this.notificationFormatter = notificationFormatter;
+        this.accessControlService = accessControlService;
     }
 
     @Override
-    public void send(Notification notification, User user, Event event, Position position) {
+    public void send(Notification notification, User user, Event event, Position position) throws MessageException {
+        if (event.getGeofenceId() != 0) {
+            try {
+                if (!accessControlService.hasPermission(user.getId(), AccessPermissions.GEOFENCE_VIEW)) {
+                    return;
+                }
+            } catch (StorageException e) {
+                throw new MessageException("Could not verify access to the geofence notification");
+            }
+        }
 
         Event copy = new Event();
         copy.setId(event.getId());
