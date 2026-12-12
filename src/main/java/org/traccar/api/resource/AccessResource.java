@@ -99,20 +99,23 @@ public class AccessResource extends BaseResource {
         return new ProfileDetails(profile, permissions);
     }
 
-    private void checkProfileViewer() throws StorageException {
-        long userId = getUserId();
+    private void requireAdministrator() throws StorageException {
         try {
-            permissionsService.checkAdmin(userId);
+            permissionsService.checkAdmin(getUserId());
         } catch (SecurityException error) {
             throw new ForbiddenException();
         }
-        accessControlService.checkPermission(userId, AccessPermissions.ACCESS_PROFILE_VIEW);
+    }
+
+    private void checkProfileViewer() throws StorageException {
+        requireAdministrator();
+        accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_VIEW);
     }
 
     @Path("profiles")
     @POST
     public Response addProfile(ProfileDetails details) throws StorageException {
-        permissionsService.checkAdmin(getUserId());
+        requireAdministrator();
         accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_CREATE);
         validatePermissions(details.permissions());
         AccessProfile profile = details.profile();
@@ -125,7 +128,7 @@ public class AccessResource extends BaseResource {
     @PUT
     public ProfileDetails updateProfile(
             @PathParam("id") long profileId, ProfileDetails details) throws StorageException {
-        permissionsService.checkAdmin(getUserId());
+        requireAdministrator();
         accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_EDIT);
         validatePermissions(details.permissions());
         AccessProfile profile = details.profile();
@@ -150,7 +153,7 @@ public class AccessResource extends BaseResource {
         if (provisioningAccessService.isProvisioner(getUserId())) {
             provisioningAccessService.checkTargetUser(getUserId(), userId);
         } else {
-            permissionsService.checkAdmin(getUserId());
+            requireAdministrator();
             accessControlService.checkPermission(getUserId(), AccessPermissions.USER_VIEW);
         }
         UserAccessProfile assignment = storage.getObject(UserAccessProfile.class, new Request(
@@ -186,7 +189,7 @@ public class AccessResource extends BaseResource {
             provisioningAccessService.checkClientProfileAssignment(
                     getUserId(), userId, access.profileId(), access.overrides());
         } else {
-            permissionsService.checkAdmin(getUserId());
+            requireAdministrator();
             accessControlService.checkPermission(getUserId(), AccessPermissions.USER_ASSIGN_PROFILE);
             accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_ASSIGN);
         }

@@ -64,6 +64,16 @@ public class AccessProfileResponseTest {
     }
 
     @Test
+    void profileWritesRequireAdministratorWithoutExposingThePolicyException() throws Exception {
+        var fixture = new Fixture();
+        doThrow(new SecurityException("internal access policy")).when(fixture.nativePermissions).checkAdmin(USER_ID);
+
+        assertForbiddenWithoutDetails(assertThrows(ForbiddenException.class, () -> fixture.addProfile(null)));
+        assertForbiddenWithoutDetails(assertThrows(ForbiddenException.class, () -> fixture.updateProfile(1, null)));
+        verifyNoInteractions(fixture.database, fixture.rolePermissions);
+    }
+
+    @Test
     void authorizedAdministratorCanReadProfiles() throws Exception {
         var fixture = new Fixture();
         var profiles = List.of(new AccessProfile());
