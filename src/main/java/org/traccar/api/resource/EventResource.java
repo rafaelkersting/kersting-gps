@@ -39,14 +39,21 @@ public class EventResource extends BaseResource {
 
     @Path("{id}")
     @GET
-    public Event get(@PathParam("id") long id) throws StorageException {
+    public Response get(@PathParam("id") long id) throws StorageException {
         Event event = storage.getObject(Event.class, new Request(
                 new Columns.All(), new Condition.Equals("id", id)));
         if (event == null) {
             throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
         }
-        permissionsService.checkPermission(Device.class, getUserId(), event.getDeviceId());
-        return event;
+        try {
+            permissionsService.checkPermission(Device.class, getUserId(), event.getDeviceId());
+        } catch (SecurityException ignored) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .type(MediaType.TEXT_PLAIN_TYPE)
+                    .entity("Forbidden")
+                    .build();
+        }
+        return Response.ok(event).build();
     }
 
 }
