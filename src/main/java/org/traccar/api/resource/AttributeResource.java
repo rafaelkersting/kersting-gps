@@ -19,6 +19,7 @@ package org.traccar.api.resource;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -37,6 +38,7 @@ import org.traccar.model.Device;
 import org.traccar.model.Position;
 import org.traccar.handler.ComputedAttributesProvider;
 import org.traccar.session.cache.CacheManager;
+import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
@@ -76,10 +78,18 @@ public class AttributeResource extends ExtendedObjectResource<Attribute> {
         return AccessPermissions.ATTRIBUTE_DELETE;
     }
 
+    private void checkAdministrator() throws StorageException {
+        try {
+            permissionsService.checkAdmin(getUserId());
+        } catch (SecurityException ignored) {
+            throw new ForbiddenException();
+        }
+    }
+
     @POST
     @Path("test")
     public Response test(@QueryParam("deviceId") long deviceId, Attribute entity) throws Exception {
-        permissionsService.checkAdmin(getUserId());
+        checkAdministrator();
         checkAccessPermission(AccessPermissions.ATTRIBUTE_EDIT);
         permissionsService.checkPermission(Device.class, getUserId(), deviceId);
 
@@ -106,21 +116,21 @@ public class AttributeResource extends ExtendedObjectResource<Attribute> {
 
     @POST
     public Response add(Attribute entity) throws Exception {
-        permissionsService.checkAdmin(getUserId());
+        checkAdministrator();
         return super.add(entity);
     }
 
     @Path("{id}")
     @PUT
     public Response update(Attribute entity) throws Exception {
-        permissionsService.checkAdmin(getUserId());
+        checkAdministrator();
         return super.update(entity);
     }
 
     @Path("{id}")
     @DELETE
     public Response remove(@PathParam("id") long id) throws Exception {
-        permissionsService.checkAdmin(getUserId());
+        checkAdministrator();
         return super.remove(id);
     }
 
