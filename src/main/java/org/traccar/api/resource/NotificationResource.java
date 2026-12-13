@@ -17,6 +17,7 @@ package org.traccar.api.resource;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -161,8 +162,12 @@ public class NotificationResource extends ExtendedObjectResource<Notification> {
                     conditions.add(new Condition.Permission(
                             User.class, getUserId(), ManagedUser.class).excludeGroups());
                 }
-                users.add(storage.getObject(
-                        User.class, new Request(new Columns.All(), Condition.merge(conditions))));
+                User recipient = storage.getObject(
+                        User.class, new Request(new Columns.All(), Condition.merge(conditions)));
+                if (recipient == null) {
+                    throw new ForbiddenException();
+                }
+                users.add(recipient);
             }
         }
         for (User user : users) {
