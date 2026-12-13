@@ -21,6 +21,7 @@ import org.traccar.model.Group;
 import org.traccar.model.User;
 import org.traccar.model.UserAccessProfile;
 import org.traccar.model.UserPermissionOverride;
+import org.traccar.session.ConnectionManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
@@ -37,6 +38,9 @@ public class AccessResource extends BaseResource {
 
     @jakarta.inject.Inject
     private ProvisioningAccessService provisioningAccessService;
+
+    @jakarta.inject.Inject
+    private ConnectionManager connectionManager;
 
     public record ProfileDetails(AccessProfile profile, Set<String> permissions) {
     }
@@ -141,9 +145,13 @@ public class AccessResource extends BaseResource {
             accessControlService.checkPermission(getUserId(), AccessPermissions.ACCESS_PROFILE_DISABLE);
         }
         profile.setId(profileId);
-        storage.updateObject(profile, new Request(
-                new Columns.Exclude("id"), new Condition.Equals("id", profileId)));
-        replaceProfilePermissions(profileId, details.permissions());
+        try {
+            storage.updateObject(profile, new Request(
+                    new Columns.Exclude("id"), new Condition.Equals("id", profileId)));
+            replaceProfilePermissions(profileId, details.permissions());
+        } finally {
+            connectionManager.invalidateAccessPolicy(AccessProfile.class, profileId);
+        }
         return new ProfileDetails(profile, details.permissions());
     }
 
@@ -198,6 +206,15 @@ public class AccessResource extends BaseResource {
         if (user == null) {
             throw new IllegalArgumentException("User not found");
         }
+        try {
+            replaceUserAccess(userId, access);
+        } finally {
+            connectionManager.invalidateAccessPolicy(User.class, userId);
+        }
+        return getUserAccess(userId);
+    }
+
+    private void replaceUserAccess(long userId, UserAccess access) throws StorageException {
         storage.removeObject(UserAccessProfile.class, new Request(new Condition.Equals("userId", userId)));
         if (access.profileId() > 0) {
             AccessProfile profile = storage.getObject(AccessProfile.class, new Request(
@@ -216,7 +233,6 @@ public class AccessResource extends BaseResource {
             override.setUserId(userId);
             storage.addObject(override, new Request(new Columns.All()));
         }
-        return getUserAccess(userId);
     }
 
     private void replaceProfilePermissions(long profileId, Set<String> permissions) throws StorageException {

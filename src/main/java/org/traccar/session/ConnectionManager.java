@@ -25,11 +25,13 @@ import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.database.DeviceLookupService;
 import org.traccar.database.NotificationManager;
+import org.traccar.model.AccessProfile;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
 import org.traccar.model.Group;
 import org.traccar.model.LogRecord;
+import org.traccar.model.ObjectOperation;
 import org.traccar.model.Position;
 import org.traccar.model.User;
 import org.traccar.session.cache.CacheManager;
@@ -80,6 +82,7 @@ public class ConnectionManager implements BroadcastInterface {
     private final Map<Long, Set<UpdateListener>> listeners = new HashMap<>();
     private final Map<Long, Set<Long>> userDevices = new HashMap<>();
     private final Map<Long, Set<Long>> deviceUsers = new HashMap<>();
+    private volatile long accessPolicyRevision;
 
     @Inject
     public ConnectionManager(
@@ -96,6 +99,27 @@ public class ConnectionManager implements BroadcastInterface {
         showUnknownDevices = config.getBoolean(Keys.WEB_SHOW_UNKNOWN_DEVICES);
         statusEventsEnabled = config.getBoolean(Keys.EVENT_STATUS_ENABLE);
         broadcastService.registerListener(this);
+    }
+
+    public long getAccessPolicyRevision() {
+        return accessPolicyRevision;
+    }
+
+    public <T extends BaseModel> void invalidateAccessPolicy(Class<T> clazz, long id) {
+        invalidateObject(true, clazz, id, ObjectOperation.UPDATE);
+        try {
+            broadcastService.invalidateObject(true, clazz, id, ObjectOperation.UPDATE);
+        } catch (Exception error) {
+            LOGGER.warn("Failed to broadcast access policy change", error);
+        }
+    }
+
+    @Override
+    public synchronized <T extends BaseModel> void invalidateObject(
+            boolean local, Class<T> clazz, long id, ObjectOperation operation) {
+        if (clazz.equals(AccessProfile.class) || clazz.equals(User.class)) {
+            accessPolicyRevision++;
+        }
     }
 
     public void sweepIdleSessions() {

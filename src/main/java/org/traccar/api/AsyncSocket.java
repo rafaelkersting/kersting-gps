@@ -38,6 +38,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class AsyncSocket implements Session.Listener.AutoDemanding, ConnectionManager.UpdateListener {
 
@@ -47,6 +48,10 @@ public class AsyncSocket implements Session.Listener.AutoDemanding, ConnectionMa
     private static final String KEY_POSITIONS = "positions";
     private static final String KEY_EVENTS = "events";
     private static final String KEY_LOGS = "logs";
+    private static final long ACCESS_REFRESH_NANOS = TimeUnit.SECONDS.toNanos(30);
+    private static final long ACCESS_RETRY_NANOS = TimeUnit.SECONDS.toNanos(1);
+
+    private record MapAccess(long revision, long expiresAt, boolean allowed) {}
 
     private final ObjectMapper objectMapper;
     private final ConnectionManager connectionManager;
@@ -55,7 +60,7 @@ public class AsyncSocket implements Session.Listener.AutoDemanding, ConnectionMa
     private final long userId;
 
     private boolean includeLogs;
-    private boolean includeMapDevices;
+    private volatile MapAccess mapAccess;
     private Session session;
 
     public AsyncSocket(
@@ -73,8 +78,7 @@ public class AsyncSocket implements Session.Listener.AutoDemanding, ConnectionMa
         this.session = session;
         try {
             Map<String, Collection<?>> data = new HashMap<>();
-            includeMapDevices = accessControlService.hasPermission(userId, AccessPermissions.MAP_DEVICES);
-            if (includeMapDevices) {
+            if (canReceiveMapDevices()) {
                 data.put(KEY_POSITIONS, PositionUtil.getLatestPositions(storage, userId));
             }
             sendData(data);
@@ -117,16 +121,33 @@ public class AsyncSocket implements Session.Listener.AutoDemanding, ConnectionMa
 
     @Override
     public void onUpdateDevice(Device device) {
-        if (includeMapDevices) {
+        if (canReceiveMapDevices()) {
             sendData(Map.of(KEY_DEVICES, List.of(device)));
         }
     }
 
     @Override
     public void onUpdatePosition(Position position) {
-        if (includeMapDevices) {
+        if (canReceiveMapDevices()) {
             sendData(Map.of(KEY_POSITIONS, List.of(position)));
         }
+    }
+
+    private boolean canReceiveMapDevices() {
+        long revision = connectionManager.getAccessPolicyRevision();
+        long now = System.nanoTime();
+        MapAccess current = mapAccess;
+        if (current == null || current.revision() != revision || now - current.expiresAt() >= 0) {
+            try {
+                boolean allowed = accessControlService.hasPermission(userId, AccessPermissions.MAP_DEVICES);
+                current = new MapAccess(revision, now + ACCESS_REFRESH_NANOS, allowed);
+            } catch (StorageException | SecurityException error) {
+                LOGGER.warn("Failed to refresh map access for user {}", userId, error);
+                current = new MapAccess(revision, now + ACCESS_RETRY_NANOS, false);
+            }
+            mapAccess = current;
+        }
+        return current.allowed() && revision == connectionManager.getAccessPolicyRevision();
     }
 
     @Override
