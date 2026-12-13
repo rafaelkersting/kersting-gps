@@ -41,6 +41,7 @@ import jakarta.annotation.Nullable;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -114,7 +115,11 @@ public class ServerResource extends BaseResource {
 
     @PUT
     public Response update(Server server) throws Exception {
-        permissionsService.checkAdmin(getUserId());
+        try {
+            permissionsService.checkAdmin(getUserId());
+        } catch (SecurityException ignored) {
+            throw new ForbiddenException();
+        }
         accessControlService.checkPermission(getUserId(), AccessPermissions.SERVER_MANAGE);
         storage.updateObject(server, new Request(
                 new Columns.Exclude("id"),
