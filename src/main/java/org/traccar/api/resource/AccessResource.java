@@ -124,7 +124,7 @@ public class AccessResource extends BaseResource {
         validatePermissions(details.permissions());
         AccessProfile profile = details.profile();
         profile.setId(storage.addObject(profile, new Request(new Columns.Exclude("id"))));
-        replaceProfilePermissions(profile.getId(), details.permissions());
+        storage.replaceAccessProfilePermissions(profile.getId(), details.permissions());
         return Response.ok(new ProfileDetails(profile, details.permissions())).build();
     }
 
@@ -146,9 +146,7 @@ public class AccessResource extends BaseResource {
         }
         profile.setId(profileId);
         try {
-            storage.updateObject(profile, new Request(
-                    new Columns.Exclude("id"), new Condition.Equals("id", profileId)));
-            replaceProfilePermissions(profileId, details.permissions());
+            storage.updateAccessProfile(profile, details.permissions());
         } finally {
             connectionManager.invalidateAccessPolicy(AccessProfile.class, profileId);
         }
@@ -232,17 +230,6 @@ public class AccessResource extends BaseResource {
             validateOverride(override);
             override.setUserId(userId);
             storage.addObject(override, new Request(new Columns.All()));
-        }
-    }
-
-    private void replaceProfilePermissions(long profileId, Set<String> permissions) throws StorageException {
-        storage.removeObject(AccessProfilePermission.class,
-                new Request(new Condition.Equals("profileId", profileId)));
-        for (String permissionKey : permissions) {
-            AccessProfilePermission permission = new AccessProfilePermission();
-            permission.setProfileId(profileId);
-            permission.setPermissionKey(permissionKey);
-            storage.addObject(permission, new Request(new Columns.All()));
         }
     }
 

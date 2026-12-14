@@ -15,12 +15,17 @@
  */
 package org.traccar.storage;
 
+import org.traccar.model.AccessProfile;
+import org.traccar.model.AccessProfilePermission;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Permission;
+import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public abstract class Storage {
@@ -42,6 +47,21 @@ public abstract class Storage {
     }
 
     public abstract <T> void updateObject(T entity, Request request) throws StorageException;
+
+    public void updateAccessProfile(AccessProfile profile, Set<String> permissions) throws StorageException {
+        updateObject(profile, new Request(new Columns.Exclude("id"), new Condition.Equals("id", profile.getId())));
+        replaceAccessProfilePermissions(profile.getId(), permissions);
+    }
+
+    public void replaceAccessProfilePermissions(long profileId, Set<String> permissions) throws StorageException {
+        removeObject(AccessProfilePermission.class, new Request(new Condition.Equals("profileId", profileId)));
+        for (String key : permissions) {
+            AccessProfilePermission permission = new AccessProfilePermission();
+            permission.setProfileId(profileId);
+            permission.setPermissionKey(key);
+            addObject(permission, new Request(new Columns.All()));
+        }
+    }
 
     public abstract void removeObject(Class<?> clazz, Request request) throws StorageException;
 

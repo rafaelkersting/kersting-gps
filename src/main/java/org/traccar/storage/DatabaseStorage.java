@@ -18,6 +18,8 @@ package org.traccar.storage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
+import org.traccar.model.AccessProfile;
+import org.traccar.model.AccessProfilePermission;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Group;
@@ -37,6 +39,7 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -163,6 +166,45 @@ public class DatabaseStorage extends Storage {
             builder.executeUpdate();
         } catch (SQLException e) {
             throw new StorageException(e);
+        }
+    }
+
+    @Override
+    public void updateAccessProfile(AccessProfile profile, Set<String> permissions) throws StorageException {
+        String profilesTable = getStorageName(AccessProfile.class);
+        String permissionsTable = getStorageName(AccessProfilePermission.class);
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try (var update = connection.prepareStatement(
+                    "UPDATE " + profilesTable + " SET name = ?, description = ?, disabled = ? WHERE id = ?");
+                    var clear = connection.prepareStatement(
+                            "DELETE FROM " + permissionsTable + " WHERE profileid = ?");
+                    var insert = connection.prepareStatement(
+                            "INSERT INTO " + permissionsTable + " (profileid, permissionkey) VALUES (?, ?)")) {
+                update.setString(1, profile.getName());
+                update.setString(2, profile.getDescription());
+                update.setBoolean(3, profile.getDisabled());
+                update.setLong(4, profile.getId());
+                update.executeUpdate();
+                clear.setLong(1, profile.getId());
+                clear.executeUpdate();
+                for (String key : permissions) {
+                    insert.setLong(1, profile.getId());
+                    insert.setString(2, key);
+                    insert.addBatch();
+                }
+                insert.executeBatch();
+                connection.commit();
+            } catch (SQLException | RuntimeException error) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    error.addSuppressed(rollbackError);
+                }
+                throw error;
+            }
+        } catch (SQLException error) {
+            throw new StorageException(error);
         }
     }
 

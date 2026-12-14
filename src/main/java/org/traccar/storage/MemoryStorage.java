@@ -16,6 +16,7 @@
 package org.traccar.storage;
 
 import org.traccar.helper.ReflectionCache;
+import org.traccar.model.AccessProfilePermission;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Group;
@@ -219,6 +220,27 @@ public class MemoryStorage extends Storage {
 
         items.put(id, entity);
         return id;
+    }
+
+    @Override
+    public void replaceAccessProfilePermissions(long profileId, Set<String> permissions) {
+        objects.compute(AccessProfilePermission.class, (type, current) -> {
+            Map<Long, Object> updated = new ConcurrentHashMap<>();
+            if (current != null) {
+                current.forEach((id, object) -> {
+                    if (((AccessProfilePermission) object).getProfileId() != profileId) {
+                        updated.put(id, object);
+                    }
+                });
+            }
+            for (String key : permissions) {
+                AccessProfilePermission permission = new AccessProfilePermission();
+                permission.setProfileId(profileId);
+                permission.setPermissionKey(key);
+                updated.put(increment.incrementAndGet(), permission);
+            }
+            return updated;
+        });
     }
 
     @Override
