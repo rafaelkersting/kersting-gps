@@ -34,6 +34,7 @@ import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.Path;
@@ -82,12 +83,15 @@ public class PositionResource extends BaseResource {
             for (long positionId : positionIds) {
                 Position position = storage.getObject(Position.class, new Request(
                         new Columns.All(), new Condition.Equals("id", positionId)));
-                permissionsService.checkPermission(Device.class, getUserId(), position.getDeviceId());
+                if (position == null) {
+                    throw new ForbiddenException();
+                }
+                checkPositionReadAccess(position.getDeviceId());
                 positions.add(position);
             }
             return positions.stream();
         } else if (deviceId > 0) {
-            permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+            checkPositionReadAccess(deviceId);
             if (from != null && to != null) {
                 accessControlService.checkPermission(getUserId(), AccessPermissions.MAP_HISTORY);
                 permissionsService.checkRestriction(getUserId(), UserRestrictions::getDisableReports);
@@ -106,6 +110,14 @@ public class PositionResource extends BaseResource {
         } else {
             accessControlService.checkPermission(getUserId(), AccessPermissions.MAP_DEVICES);
             return PositionUtil.getLatestPositions(storage, getUserId()).stream();
+        }
+    }
+
+    private void checkPositionReadAccess(long deviceId) throws StorageException {
+        try {
+            permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        } catch (SecurityException ignored) {
+            throw new ForbiddenException();
         }
     }
 
