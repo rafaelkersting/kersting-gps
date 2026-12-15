@@ -139,7 +139,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
     @Path("{id}")
     @PUT
     public Response update(T entity) throws Exception {
-        permissionsService.checkPermission(baseClass, getUserId(), entity.getId());
+        checkWriteScope(entity.getId());
 
         boolean skipReadonly = false;
         if (entity instanceof User after) {
@@ -183,7 +183,7 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
     @Path("{id}")
     @DELETE
     public Response remove(@PathParam("id") long id) throws Exception {
-        permissionsService.checkPermission(baseClass, getUserId(), id);
+        checkWriteScope(id);
         permissionsService.checkEdit(getUserId(), baseClass, false, false);
         checkAccessPermission(getDeleteAccessPermission(id));
 
@@ -193,6 +193,10 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         actionLogger.remove(request, getUserId(), baseClass, id);
 
         return Response.noContent().build();
+    }
+
+    protected void checkWriteScope(long id) throws StorageException {
+        permissionsService.checkPermission(baseClass, getUserId(), id);
     }
 
 }

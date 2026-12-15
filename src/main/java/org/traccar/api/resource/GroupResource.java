@@ -20,8 +20,10 @@ import java.util.List;
 import org.traccar.api.SimpleObjectResource;
 import org.traccar.api.security.AccessPermissions;
 import org.traccar.model.Group;
+import org.traccar.storage.StorageException;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
@@ -33,6 +35,15 @@ public class GroupResource extends SimpleObjectResource<Group> {
 
     public GroupResource() {
         super(Group.class, "name", List.of("name"));
+    }
+
+    @Override
+    protected void checkWriteScope(long id) throws StorageException {
+        try {
+            super.checkWriteScope(id);
+        } catch (SecurityException ignored) {
+            throw new ForbiddenException();
+        }
     }
 
     @Override
