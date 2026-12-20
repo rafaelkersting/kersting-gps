@@ -387,17 +387,8 @@ fi
 [[ "$deploy_ref" == "release/v0.1.0-homologacao" || \
   "$deploy_ref" == "codex/melhorar-associacao-geocercas" || \
   "$deploy_ref" == "codex/geofence-prod-clean" || \
-  "$deploy_ref" == "codex/posicao-gps-antiga" || \
-  "$deploy_ref" == "codex/hml-command-ui-revocation" ]] || \
+  "$deploy_ref" == "codex/posicao-gps-antiga" ]] || \
   fail "Ref não autorizada para HML."
-if [[ "$deploy_ref" == "codex/hml-command-ui-revocation" ]]; then
-  [[ "$manifest_lines" == 11 && "$deploy_type" == "frontend" && "$package_jar_sha256" == unchanged &&
-    "$main_commit" == "732aae65918118a61903fc8c972d1ad00045bf4e" &&
-    "$frontend_commit" == "1e95d8317760d7b8b76b7a80b302d134be41e686" &&
-    "$previous_jar_sha256" == "c0247ce1bc1f54350d413b2d2da6dd8e89ea0769c908a7d9edb35b83c858db3c" &&
-    "$(basename "$previous_release")" == "b4e775a2e5cdab55a4ed52e4cb83781295ae5b38" ]] ||
-    fail "A interface de comandos exige as referências e o rollback HML fixados."
-fi
 [[ "$workflow" == "Publicar Homologação HML" ]] || fail "Workflow inesperado."
 [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[0-9]+$ ]] || fail "Identificação do workflow inválida."
 [[ "$built_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "Data de build inválida."
